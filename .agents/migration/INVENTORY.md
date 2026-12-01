@@ -559,6 +559,14 @@
 | 369 | `workers/tmdb-worker.js` | Cloudflare Worker：TMDB 代理 / 邀请码 / 云源管理（红区） | keep | — | — | — | done | 禁止修改 |
 | 456 | `workers/builtin-sources.json` | Worker 内置源清单（红区数据文件） | keep | — | — | — | done | 补登记：随「从 URL 导入视频源」提交引入；禁止修改 |
 
+## 设计文档与 D1 迁移（补登记）
+
+| # | 原路径 | 职责 | 去向类型 | 目标路径 | 合并目标 | 批准记录 | 状态 | 备注 |
+|---|---|---|---|---|---|---|---|---|
+| 457 | `DESIGN.md` | 设计规范：色彩 / 字体 / 启动屏动效契约 | keep | — | — | — | done | 补登记：设计基线文档 |
+| 458 | `PRODUCT.md` | 产品定位与页面清单 | keep | — | — | — | done | 补登记：产品基线文档 |
+| 459 | `migrations/005_add_api_site_default.sql` | D1 迁移：云端数据源默认选中标记（红区） | keep | — | — | — | done | 补登记：禁止修改；未执行时 Worker 自动降级 |
+
 ## 生成后自检
 
 - 生成器未覆盖文件：0

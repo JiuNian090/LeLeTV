@@ -13,6 +13,6 @@
     "resolveJsonModule": true,
     "types": ["@cloudflare/workers-types", "node"]
   },
-  "include": ["js", "src", "functions", "scripts"],
+  "include": ["src", "functions", "scripts"],
   "exclude": ["node_modules", "dist", "libs"]
 }

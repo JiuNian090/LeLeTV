@@ -48,10 +48,15 @@ for (const line of inventory.split(/\r?\n/)) {
 const trackedSet = new Set(tracked);
 const inventorySet = new Set(rows.map(r => r.path));
 const duplicated = rows.map(r => r.path).filter((p, i, arr) => arr.indexOf(p) !== i);
-const missing = tracked.filter(p => !inventorySet.has(p));
+// AI 工具链资产（技能 / 规则 / 设计工具产物）不参与源码迁移清单：
+// 安装或升级技能会成批增删这些文件，逐条登记只会制造噪声，Coverage 只管项目源码与配置。
+const TOOLING_PREFIXES = ['.agents/', '.claude/', '.impeccable/'];
+const isToolingAsset = p => TOOLING_PREFIXES.some(prefix => p.startsWith(prefix));
+const missing = tracked.filter(p => !inventorySet.has(p) && !isToolingAsset(p));
 // 已完成的 migrated 记录：原路径已不存在是预期结果，不算 B - A
 const extra = rows
   .filter(r => !trackedSet.has(r.path))
+  .filter(r => !isToolingAsset(r.path))
   .filter(r => !(['migrated', 'merge', 'delete'].includes(r.type) && ['migrated', 'verified', 'done'].includes(r.status)))
   .map(r => r.path);
 
