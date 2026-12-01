@@ -94,7 +94,14 @@ var LeLeBoot = (function (): LeLeBootApi {
             return;
         }
 
-        if (auth.isVerified()) {
+        var verified = false;
+        try {
+            verified = auth.isVerified();
+        } catch (e) {
+            // 读状态都可能抛（存储被禁用等）：按未登录处理，让用户还能走登录流程
+            console.warn('[boot] 鉴权状态读取失败，按未登录处理:', e);
+        }
+        if (verified) {
             authPassed();
             return;
         }
@@ -147,8 +154,11 @@ var LeLeBoot = (function (): LeLeBootApi {
         var jobs: Array<Promise<unknown>> = [];
         var recent: Promise<unknown> | null = null;
 
+        // ensure() 可能同步抛错（本地存储被禁用等）：先取函数包进 then，异常才会落进 catch，
+        // 否则 loadHome 会当场中断，连「2.5s 超时放行」的 Promise.race 都来不及建立。
         if (HomeRecent && typeof HomeRecent.ensure === 'function') {
-            recent = Promise.resolve(HomeRecent.ensure()).catch(function (e) {
+            var ensureRecent = HomeRecent.ensure.bind(HomeRecent);
+            recent = Promise.resolve().then(ensureRecent).catch(function (e) {
                 console.warn('[boot] 首页最近更新加载失败:', e);
             });
             jobs.push(recent);
@@ -156,7 +166,8 @@ var LeLeBoot = (function (): LeLeBootApi {
 
         // 继续观看是本地数据；聚合动效的海报属于装饰，不阻塞进入首页
         if (HomeShelves && typeof HomeShelves.ensure === 'function') {
-            Promise.resolve(HomeShelves.ensure()).catch(function (e) {
+            var ensureShelves = HomeShelves.ensure.bind(HomeShelves);
+            Promise.resolve().then(ensureShelves).catch(function (e) {
                 console.warn('[boot] 首页聚合内容加载失败:', e);
             });
         }
@@ -244,12 +255,6 @@ var LeLeBoot = (function (): LeLeBootApi {
         start();
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot, { once: true });
-    } else {
-        boot();
-    }
-
     var api: LeLeBootApi = {
         start: start,
         onEntered: onEntered,
@@ -257,6 +262,14 @@ var LeLeBoot = (function (): LeLeBootApi {
         isHomeReady: function (): boolean { return homeDone; }
     };
 
+    // 先挂接口再启动：start() 是同步跑的，退场（≥380ms 的定时器）不该依赖「赋值排在 boot() 之后」这种巧合
     bootWindow.LeLeBoot = api;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot, { once: true });
+    } else {
+        boot();
+    }
+
     return api;
 })();

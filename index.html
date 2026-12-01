@@ -46,8 +46,8 @@
          旧机型若回退为系统默认色，也只会与启动层基底相差一帧。 -->
 
     <!-- 样式：变量与背景 → 通用组件 → 首页。
-         views.css（内页）与 admin.css（设置页面板）改由 js/app/page-loader.js
-         在首次进入对应页面时加载，不再占用首屏。 -->
+         views.css（内页）与 admin.css（设置页面板）改由 src/router/page-loader.ts 的 LeLePages
+         在首次进入对应页面时按需注入，不再占用首屏。 -->
     <link rel="stylesheet" href="/src/styles/variables.css?v=v4.3.0">
     <link rel="stylesheet" href="/src/styles/base.css?v=v4.3.0">
     <link rel="stylesheet" href="/src/pages/home/style.css?v=v4.3.0">
@@ -63,7 +63,7 @@
     <link rel="modulepreload" href="dist/chunks/chunk-C7ZP77W2.js?v=v4.3.0">
     <link rel="modulepreload" href="dist/chunks/chunk-MGHVVJIA.js?v=v4.3.0">
     <link rel="modulepreload" href="dist/chunks/chunk-DWOYCZYJ.js?v=v4.3.0">
-    <link rel="modulepreload" href="dist/leletv-app.HDLNOVIQ.js?v=v4.3.0">
+    <link rel="modulepreload" href="dist/leletv-app.YXIDDFSH.js?v=v4.3.0">
     <link rel="modulepreload" href="dist/chunks/chunk-LFBVMO3B.js?v=v4.3.0">
     <link rel="modulepreload" href="dist/chunks/chunk-3OHTP4II.js?v=v4.3.0">
 
@@ -211,7 +211,7 @@
 
     <!-- marked.js 已移出首屏关键路径：它是 README 弹窗专用的 35KB，且作为 head 里的 defer 脚本
          会排在 dist bundle 之前执行，把 DOMContentLoaded 一起拖晚（启动占位的退场要等它之后的首页就绪）。
-         现在由 js/app/app-routing.js 的 ensureMarked() 在第一次进入 README 页时按需加载 -->
+         现在由 src/router/index.ts 的 ensureMarked() 在第一次进入 README 页时按需加载 -->
 
     <!-- 首屏启动占位：从主屏/桌面图标冷启动时，HTML 一到达即显示。
          首帧就是最终背景（深色底 + 霓虹粉/樱花白径向光晕），不依赖外部 CSS；
@@ -601,7 +601,8 @@
                     <path id="bootS5" transform="translate(-506.6 -77.6)" fill="none" d="M1001.1 393.1L1001.6 392.6L1025.6 387.6L1043.6 377.6L1053.6 368.6L1058.6 357.1L1061.1 345.6L1059.1 340.6L1055.1 337.1L1051.1 335.6L1045.1 335.6"></path>
                     <path id="bootS6" transform="translate(-506.6 -77.6)" fill="none" d="M1192.1 300.6L1190.1 298.6L1184.1 298.6L1164.1 300.6L1136.6 307.1L1125.6 311.6"></path>
                     <path id="bootS7" transform="translate(-506.6 -77.6)" fill="none" d="M1279.1 284.6L1239.6 287.1L1204.1 292.6L1197.1 296.1L1192.6 300.1L1191.6 302.6L1188.6 327.1L1183.6 342.6L1172.1 363.1"></path>
-                    <path id="bootS8" transform="translate(-506.6 -77.6)" fill="none" d="M1385.6 284.1L1377.1 291.6L1339.6 335.1L1309.1 374.1L1288.6 403.1L1286.6 405.1L1274.6 409.6L1266.6 412.1L1260.6 408.6L1255.6 347.1L1252.6 332.6"></path>
+                    <!-- V：从左上起笔 → 底部 → 右上，笔尖从左往右走 -->
+                    <path id="bootS8" transform="translate(-506.6 -77.6)" fill="none" d="M1252.6 332.6L1255.6 347.1L1260.6 408.6L1266.6 412.1L1274.6 409.6L1286.6 405.1L1288.6 403.1L1309.1 374.1L1339.6 335.1L1377.1 291.6L1385.6 284.1"></path>
                     <mask id="bootWordReveal" maskUnits="userSpaceOnUse" x="96" y="112" width="848" height="296">
                         <g filter="url(#bootRevealSoft)">
                         <use class="boot-ink" href="#bootS0"></use>
@@ -640,11 +641,12 @@
             </svg>
         </div>
 
+        <!-- 读屏只念阶段文案：进度条与百分比每 1% 变化一次，留在 live region 里会被连念上百遍 -->
         <div class="boot-loading" id="bootLoading" role="status" aria-live="polite" aria-atomic="true">
-            <span class="boot-loading-track"><i class="boot-loading-bar" id="bootLoadingBar"></i></span>
+            <span class="boot-loading-track" aria-hidden="true"><i class="boot-loading-bar" id="bootLoadingBar"></i></span>
             <span class="boot-loading-row">
                 <span class="boot-loading-text" id="bootLoadingText">正在准备…</span>
-                <span class="boot-loading-pct" id="bootLoadingPct">0%</span>
+                <span class="boot-loading-pct" id="bootLoadingPct" aria-hidden="true">0%</span>
             </span>
         </div>
 
@@ -660,11 +662,8 @@
         var splash = document.getElementById('bootSplash');
         if (!splash) return;
 
-        var wordSharp = document.getElementById('bootWordSharp');
+        // 只有失焦稿的透明度由脚本直接改（合焦时压到 0）；其余字标节点全靠 class 驱动
         var wordDim = document.getElementById('bootStage');
-        var wordTrace = document.getElementById('bootWordTrace');
-        var wordReveal = document.getElementById('bootRevealStroke');
-        var wordPath = document.getElementById('bootWordPath');
         var loadingEl = document.getElementById('bootLoading');
         var loadingBar = document.getElementById('bootLoadingBar');
         var loadingText = document.getElementById('bootLoadingText');
@@ -672,7 +671,7 @@
         var hintEl = document.getElementById('bootSplashHint');
         var hintBtn = document.getElementById('bootSplashSkipBtn');
 
-        // 数据域切换（私密 ↔ 正常）重载：与 js/app/app-routing.js 的 PARTICLE_SWEEP_KEY 同键
+        // 数据域切换（私密 ↔ 正常）：与 src/router/index.ts 的 PARTICLE_SWEEP_KEY 同键
         var fromDomainSwitch = false;
         try { fromDomainSwitch = sessionStorage.getItem('leletv_particle_sweep') === '1'; } catch (e) { /* 忽略 */ }
         if (fromDomainSwitch) {
@@ -681,9 +680,16 @@
 
         function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
         function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-        function reducedMotion() {
-            try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
-        }
+        // 系统「减少动效」偏好：整个启动屏只建一次 MediaQueryList 并缓存结果，别每帧调 matchMedia
+        var prefersReducedMotion = false;
+        try {
+            var motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+            prefersReducedMotion = !!motionQuery.matches;
+            var onMotionChange = function (e) { prefersReducedMotion = !!e.matches; };
+            if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onMotionChange);
+            else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onMotionChange);
+        } catch (e) { /* 极老浏览器没有 matchMedia：按「不减少」处理 */ }
+        function reducedMotion() { return prefersReducedMotion; }
         // 对焦光带匀速扫过会像进度条；两端各收一点、中段略快，才是一次「推扫合焦」
         function easeInOutQuad(v) { return v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; }
 
@@ -762,13 +768,18 @@
         var shown = 0;
         var lastText = '';
         var lastPct = -1;
+        var lastWidth = '';
         function renderProgress(dt) {
             var target = clamp01(Math.max(progress, stall));
             // 收敛速度按时间算而不是按帧数：低帧率 / 弱网设备上进度条也不会滞后于阶段文案
             var k = 1 - Math.exp(-(dt || 16) / 120);
             shown += (target - shown) * k;
             if (Math.abs(target - shown) < 0.002) shown = target;
-            if (loadingBar) loadingBar.style.width = (shown * 100).toFixed(1) + '%';
+            if (loadingBar) {
+                // 只在百分比真的变了才写样式：登录门禁那几分钟这段循环会跑成千上万帧
+                var width = (shown * 100).toFixed(1) + '%';
+                if (width !== lastWidth) { loadingBar.style.width = width; lastWidth = width; }
+            }
             var text = stageText || (shown < 0.2 ? '正在准备…'
                 : shown < 0.36 ? '正在验证身份…'
                 : shown < 0.92 ? '正在加载首页…'
@@ -800,6 +811,9 @@
         var NIB_LAG = 45;      // 墨迹落后笔尖多少，才有“笔先到、墨随后”的感觉
         var srcPaths = [];     // #bootS0..#bootS8 的引用，用来取笔尖坐标
         var nibDot = document.getElementById('bootNibDot');
+        // 描边元素在启动屏生命周期内不会重建：量一次存起来，renderTrace 每帧直接用
+        var inkEls = [];
+        var nibEls = [];
 
         // 每段笔迹的长度只在启动时量一次；量不到就退化成整字直接显示
         var strokeLens = [];
@@ -816,6 +830,8 @@
             var allNib = splash.getElementsByClassName('boot-nib');
             for (var j = 0; j < allInk.length; j++) inks.push(allInk[j]);
             for (var m = 0; m < allNib.length; m++) nibs.push(allNib[m]);
+            inkEls = inks;
+            nibEls = nibs;
             strokeLens = [];
             strokeTotal = 0;
             for (var n = 0; n < srcs.length; n++) {
@@ -852,13 +868,11 @@
             var acc = 0;
             var dotIdx = -1;
             var dotPos = 0;
-            var allInk = splash.getElementsByClassName('boot-ink');
-            var allNib = splash.getElementsByClassName('boot-nib');
             for (var i = 0; i < strokeLens.length; i++) {
                 var L = strokeLens[i];
                 var local = Math.max(0, Math.min(L, written - acc));
                 var ink = Math.max(0, Math.min(L, local - NIB_LAG));
-                var inkEl = allInk[i], nibEl = allNib[i];
+                var inkEl = inkEls[i], nibEl = nibEls[i];
                 if (inkEl) inkEl.style.strokeDashoffset = (L - ink).toFixed(1);
                 if (nibEl) {
                     if (local >= L) {
@@ -1023,7 +1037,7 @@
                 if (replaying && !scanDone) completeScan();
             }, SWITCH_SCAN_MS + 80);
 
-            requestAnimationFrame(tick);
+            kick();
             return true;
         }
 
@@ -1050,6 +1064,7 @@
                 waitingAuth = false;
                 stallPaused = false;
                 lastProgressAt = now();
+                kick();
             },
             authReady: function () {
                 if (authReady) return;
@@ -1058,6 +1073,7 @@
                 stallPaused = false;
                 lastProgressAt = now();
                 mark(0.35);
+                kick();
                 checkArrive();
             },
             homeReady: function () {
@@ -1083,6 +1099,7 @@
             homeReady = true;
             waitingAuth = false;
             stageText = '即将进入…';
+            kick();
             completeScan();
             mark(1);
             checkArrive();
@@ -1139,11 +1156,22 @@
         }, TOTAL_MS + 80);
 
         // ---------- 主循环：描边入场 + 进度 + 停滞兜底 ----------
+        // 通过 kick() 而不是裸 requestAnimationFrame 驱动：登录门禁能停几分钟，这期间没有可画的变化，
+        // 停帧既省电，也避免 rAF 在后台标签页被暂停、回来时一次补一帧造成进度跳变。
         var lastT = 0;
+        var looping = false;
+        function kick() {
+            if (looping || released) return;
+            looping = true;
+            lastT = 0;
+            requestAnimationFrame(tick);
+        }
         function tick(nowTs) {
+            looping = false;
             if (released) return;
+            if (waitingAuth && scanDone) return;   // 停在登录门禁：等 resumeProgress / authReady 再 kick
             if (!scanStart) scanStart = nowTs;
-            var dt = Math.min(40, Math.max(0, nowTs - lastT));
+            var dt = lastT ? Math.min(40, Math.max(0, nowTs - lastT)) : 16;
             lastT = nowTs;
 
             if (!stallPaused && nowTs - lastProgressAt > STALL_AFTER_MS) {
@@ -1159,9 +1187,9 @@
                 else renderTrace(k);
             }
 
-            requestAnimationFrame(tick);
+            kick();
         }
-        requestAnimationFrame(tick);
+        kick();
     })();
     </script>
 
@@ -1387,8 +1415,10 @@
         window._jsSha256 = window.sha256;
     </script>
 
+    <!-- 入口 bundle 由 scripts/build-bundles.mjs 按实际产物注入（不手写 dist 地址，避免哈希过期 404）：
+         注入位置在「环境变量注入脚本」之前 -->
     <script type="module" src="dist/leletv-core.SFOJBS3C.js?v=v4.3.0"></script>
-    <script type="module" src="dist/leletv-app.HDLNOVIQ.js?v=v4.3.0"></script>
+    <script type="module" src="dist/leletv-app.YXIDDFSH.js?v=v4.3.0"></script>
 
     <!-- 环境变量注入脚本 -->
     <script>
@@ -1413,19 +1443,19 @@
     <!-- 缓存管理模块 -->
 
     <!-- 设置页专属模块（主题配色 / 设备管理 / 邀请码管理）已移入 dist/leletv-settings bundle，
-         由 js/app/page-loader.js 在首次进入设置页时与片段、admin.css 一起按需加载。 -->
+         由 src/router/page-loader.ts 在首次进入设置页时与页面片段、admin.css 一起按需加载。 -->
 
-<!-- 启动占位的退场由 body 首部的粒子引擎统一负责（等首页初始化完成后实体化并爆开），
+<!-- 启动占位的退场由 body 首部的启动屏脚本接管（等首页初始化完成后合焦 → 爆开 → 淡出），
      此处不再重复接管；旧版"关键样式就绪即淡出"的独立退场逻辑已随之移除。 -->
 <script>
     (function () {
-        // 兜底：万一粒子引擎没跑起来（脚本被拦截/异常），至少保证占位不会永久挡住页面。
-        // 注意这里的判据是"引擎脚本是否执行过"（__LELETV_BOOT_READY__ 由引擎在最外层同步赋值），
-        // 不能用 __LELETV_BOOT_INTRO__——它只在跑粒子的分支里设置，减弱动效的用户会误触发本兜底
+        // 兜底：万一启动屏脚本没跑起来（脚本被拦截 / 异常），至少保证占位不会永久挡住页面。
+        // 判据是"启动屏脚本是否执行过"：__LELETV_BOOT_READY__ 由它在最外层同步赋值。
+        // 不要改用 __LELETV_BOOT_INTRO__——那只是「本页已由启动屏接管入场」的标记，证明不了脚本跑到了退场阶段。
         setTimeout(function () {
             var splash = document.getElementById('bootSplash');
             if (!splash || splash.classList.contains('boot-splash--done')) return;
-            if (typeof window.__LELETV_BOOT_READY__ === 'function') return; // 引擎已接管，交给它按动画节奏退场
+            if (typeof window.__LELETV_BOOT_READY__ === 'function') return; // 启动屏脚本已接管，交给它按动画节奏退场
             splash.classList.add('boot-splash--done');
             setTimeout(function () {
                 // 引擎没接管就没人会调它的重写接口，可以放心把节点收进「已退场」状态
