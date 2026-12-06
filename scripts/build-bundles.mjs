@@ -59,7 +59,9 @@ function preloadLinks(entryFiles, prefix, eol, includeEntry = false) {
       const rel = distRelative(target).replace(/^\.\//, '');
       if (seen.has(rel)) continue;
       seen.add(rel);
-      links.push('    <link rel="modulepreload" href="' + prefix + rel + '?v=' + version + '">');
+      // 不加 ?v=：dist 文件名本身带内容哈希，而 esbuild 生成的 import 是不带查询串的裸路径，
+      // 加了查询串会让同一个 chunk 命中两个缓存键、被下载两次（约 75KB）。
+      links.push('    <link rel="modulepreload" href="' + prefix + rel + '">');
     }
   }
   return links.join(eol);

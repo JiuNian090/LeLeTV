@@ -4,8 +4,8 @@
         "/*"
     ],
     "exclude": [
-        "/css/*",
-        "/js/*",
+        "/src/styles/*",
+        "/src/pages/*/style.css",
         "/libs/*",
         "/image/*",
         "/CHANGELOG.md",

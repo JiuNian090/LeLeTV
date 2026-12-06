@@ -27,16 +27,20 @@
 /VERSION.txt
   Cache-Control: no-cache
 
-# 静态资源：缓存 7 天 + immutable（配合 ?v= 参数做缓存失效）
-# 构建脚本 generate-version.mjs 每次部署都会更新 ?v= 值
-/css/*
+# 静态资源：缓存 7 天 + immutable
+# 迁移后样式直接放在 src/styles 与 src/pages/<name>/style.css（不再有 /css 与 /js 目录）
+/src/styles/*
   Cache-Control: public, max-age=604800, immutable
-/js/*
+/src/pages/*/style.css
   Cache-Control: public, max-age=604800, immutable
 /image/*
   Cache-Control: public, max-age=604800, immutable
 /libs/*
   Cache-Control: public, max-age=604800, immutable
+
+# 页面片段是 HTML，必须回源校验（上面 /src/pages/*/style.css 只命中样式）
+/src/pages/*.html
+  Cache-Control: no-cache
 
 /dist/*
   Cache-Control: public, max-age=31536000, immutable

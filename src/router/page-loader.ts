@@ -101,8 +101,17 @@ export const LeLePages = (function () {
         return task;
     }
 
+    /**
+     * 页面脚本 bundle：构建只给「有独立入口」的页面产出 bundle。
+     * movies 结果页与 category 页共用同一份逻辑（src/pages/category/entry.ts），
+     * 所以 movies 复用 category 的 bundle；否则搜索进入到结果页时 bundle 永远不会被加载。
+     */
+    function scriptSrc(name: string): string | undefined {
+        return PAGE_SCRIPTS[name] || (name === 'movies' ? PAGE_SCRIPTS.category : undefined);
+    }
+
     function loadScript(name: string): Promise<void> {
-        var src = PAGE_SCRIPTS[name];
+        var src = scriptSrc(name);
         if (!src) return Promise.resolve();
         const existing = _scriptPromises[name];
         if (existing) return existing;

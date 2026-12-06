@@ -12,7 +12,7 @@ import './services/api';
 import './services/search';
 import './ui/player/bridge';
 import './pages/search/cards';
-import './pages/category/index';
+// 阶段 2：分类页逻辑不再进首屏，由 src/pages/category/entry.ts 在路由首次进入时加载
 import './pages/search/index';
 import './services/config';
 import './services/sources/port';
