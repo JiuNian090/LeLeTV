@@ -37,7 +37,8 @@ function layerOf(file) {
   if (rel.startsWith('src/ui/')) return 'ui';
   if (rel.startsWith('src/pages/')) return 'pages';
   if (rel.startsWith('src/router/')) return 'router';
-  if (rel === 'src/main.ts') return 'main';
+  // src 根下的入口脚本（main / boot / 各 *-entry）归 main 层：允许 import 所有层
+  if (rel.startsWith('src/') && !rel.slice('src/'.length).includes('/')) return 'main';
   return null;
 }
 
@@ -96,6 +97,10 @@ for (const file of files) {
   }
 
   const fromLayer = layerOf(file);
+  if (!fromLayer && /\.(ts|tsx|js|mjs|jsx)$/.test(rel)) {
+    errors.push(`${rel} 无法归层：src/ 下的源码必须落在 core/services/ui/pages/router 之一，或作为 src 根入口`);
+    continue;
+  }
   const code = fs.readFileSync(file, 'utf8');
   const targets = [];
   const runtimeTargets = [];
@@ -108,7 +113,7 @@ for (const file of files) {
     edgeCount++;
     if (!typeOnly) runtimeTargets.push(targetRel);
     const toLayer = layerOf(target);
-    if (!fromLayer || !toLayer) continue;
+    if (!toLayer) continue;
 
     if (fromLayer === 'pages' && toLayer === 'pages' && pageNameOf(file) !== pageNameOf(target)) {
       errors.push(`${rel} 跨页面 import ${targetRel}（pages 之间禁止互相 import）`);

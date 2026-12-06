@@ -71,16 +71,20 @@ try {
     }
   }
 
-  // 2. Bundle 自动构建：检测到 js/ 变更但 dist/ 未暂存时，自动构建 bundle
-  //    避免开发者忘记 npm run build 导致线上 dist 产物过时
-  const jsChanged = stagedFiles.some(f => f.startsWith('js/'));
-  const distChanged = stagedFiles.some(f => f.startsWith('dist/'));
-  if (jsChanged && !distChanged) {
-    info('检测到 js/ 变更但 dist/ 未暂存，自动构建 bundle...');
+  // 2. HTML 装配：src/ 或构建配置变更时重新构建，让入库的 index.html / player 页
+  //    与 dist 的哈希文件名保持一致（dist/ 不入库，由 Cloudflare Pages 云端构建）
+  const jsChanged = stagedFiles.some(f =>
+    f.startsWith('src/') || f === 'build.config.js' || f === 'scripts/build-bundles.mjs');
+  if (jsChanged) {
+    info('检测到 src/ 或构建配置变更，重新装配 HTML 并核对 dist 哈希...');
     try {
       execSync('node scripts/build-bundles.mjs', { cwd: ROOT, stdio: 'inherit' });
-      // build-bundles.mjs 内部已自动 git add dist/ index.html src/pages/player/index.html
-      ok('已自动构建 bundle 并暂存 dist/ 与 HTML 引用');
+      // dist/ 不入库（由 Cloudflare Pages 云端构建），入库的是引用哈希文件名的 HTML
+      const htmlFiles = ['index.html', 'src/pages/player/index.html'].filter(f => fs.existsSync(path.join(ROOT, f)));
+      if (htmlFiles.length > 0) {
+        run('git add ' + htmlFiles.join(' '));
+        ok('已重新暂存: ' + htmlFiles.join(', '));
+      }
     } catch (e) {
       err('bundle 构建失败，请手动运行 npm run build 排查错误');
       err(\`错误: \${e.message}\`);

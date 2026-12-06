@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 构建 + 全量门禁 + 单测
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # 构建是门禁的一部分：体积预算读 dist/.build-meta.json，跳过构建等于跳过检查
+      - name: Build
+        run: npm run build
+
+      - name: Gates (deps / budget / agents / coverage / types)
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test

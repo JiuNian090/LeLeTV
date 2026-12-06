@@ -23,17 +23,20 @@ const BUDGETS = [
   { prefix: 'leletv-player', max: 120, firstScreen: false },
 ];
 const FIRST_SCREEN_MAX = 275;
+// 共享 chunk 单个上限（rules/03-chunking.md）：任何 chunk 超限说明又一次把东西塞回了公共块
+const CHUNK_MAX = 40;
 
 if (!fs.existsSync(DIST)) {
-  console.warn('[budget] dist/ 不存在，先运行 npm run build');
-  process.exit(0);
+  console.error('[budget] FAIL：dist/ 不存在。体积门禁需要真实产物，请先运行 npm run build');
+  process.exit(1);
 }
 
 let meta = null;
 try {
   meta = JSON.parse(fs.readFileSync(path.join(DIST, '.build-meta.json'), 'utf8'));
 } catch {
-  console.warn('[budget] 缺少 .build-meta.json，回退为入口文件大小（先运行 npm run build）');
+  console.error('[budget] FAIL：缺少 dist/.build-meta.json，无法计算依赖闭包。请先运行 npm run build');
+  process.exit(1);
 }
 
 const files = fs.readdirSync(DIST).filter(f => f.endsWith('.js'));
@@ -71,7 +74,7 @@ let firstScreenTotal = 0;
 for (const budget of BUDGETS) {
   const file = files.find(f => f.startsWith(budget.prefix + '.'));
   if (!file) {
-    console.warn(`[budget] 缺少产物：${budget.prefix}.*.js`);
+    errors.push(`缺少产物：${budget.prefix}.*.js`);
     continue;
   }
   const size = fs.statSync(path.join(DIST, file)).size;
@@ -100,6 +103,22 @@ if (firstScreenTotal) {
   const ok = value <= FIRST_SCREEN_MAX;
   console.log(`[budget] 首屏 core+app（含共享 chunk）: ${value.toFixed(1)} KB / ${FIRST_SCREEN_MAX} KB ${ok ? 'OK' : 'OVER'}`);
   if (!ok) errors.push(`首屏 ${value.toFixed(1)} KB 超过 ${FIRST_SCREEN_MAX} KB`);
+}
+
+// chunk 级预算：入口预算管不到共享 chunk，它们会被任意页面复用，必须单独设上限
+const chunksDir = path.join(DIST, 'chunks');
+if (fs.existsSync(chunksDir)) {
+  const chunks = fs.readdirSync(chunksDir).filter(f => f.endsWith('.js'));
+  let total = 0;
+  for (const file of chunks) {
+    const size = fs.statSync(path.join(chunksDir, file)).size;
+    total += size;
+    const value = kb(size);
+    if (value > CHUNK_MAX) {
+      errors.push(`共享 chunk ${file} ${value.toFixed(1)} KB 超过 ${CHUNK_MAX} KB`);
+    }
+  }
+  console.log(`[budget] 共享 chunk: ${chunks.length} 个 / ${kb(total).toFixed(1)} KB，单个上限 ${CHUNK_MAX} KB`);
 }
 
 if (errors.length) {
