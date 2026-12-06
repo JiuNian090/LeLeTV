@@ -535,10 +535,11 @@ function onVideoEnded(art: ArtplayerInstance): void {
     clearVideoProgress();
 
     if (autoplayEnabled && currentEpisodeIndex < currentEpisodes.length - 1) {
-        setTimeout(() => {
+        // 交给 PlayerManager 托管：用户在这 1 秒内手动选集/换源时，旧计时器会被一起清掉
+        PlayerManager.trackTimeout(window.setTimeout(() => {
             advanceEpisode();
             setVideoHasEnded(false);
-        }, 1000);
+        }, 1000));
     } else {
         art.fullscreen = false;
     }
@@ -595,7 +596,13 @@ function setupPlayerEventListeners(art: ArtplayerInstance, fullScreenController:
  * 监听浏览器原生全屏变化（区别于 ArtPlayer 的 fullscreen/fullscreenWeb）
  * 用于在华为等浏览器原生视频播放器全屏时关闭高耗 CSS 效果，防止卡顿和屏闪
  */
+let nativeFullscreenBound = false;
+
 function setupNativeFullscreenHandler(): void {
+    // 全屏状态是全局的，监听器只需挂一次；每次 initPlayer 重复挂会越积越多的闭包
+    if (nativeFullscreenBound) return;
+    nativeFullscreenBound = true;
+
     function onNativeFullScreenChange(): void {
         const fsElement = document.fullscreenElement
             || (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement;

@@ -19,29 +19,47 @@ interface QualityWindow extends Window {
   art?: QualityArt;
 }
 
-var _hlsLevels: { index: number; label: string; height: number }[] = [];
+interface QualityEntry {
+  index: number;
+  label: string;
+  height: number;
+}
+
+// 清晰度列表跟着 hls 实例走：切集/换源会新建 hls，用 WeakMap 避免旧列表串到新实例上
+const levelsByHls = new WeakMap<object, QualityEntry[]>();
+
+function levelsOf(hls: QualityHls): QualityEntry[] {
+  return levelsByHls.get(hls) || [];
+}
 
 export function setupQualitySwitcher(hls: QualityHls): void {
   hls.on(Hls.Events.MANIFEST_PARSED, function() {
     if (!hls.levels || hls.levels.length <= 1) {
-      _hlsLevels = [];
+      levelsByHls.set(hls, []);
       return;
     }
-    _hlsLevels = hls.levels.map(function(level: QualityLevel, idx: number) {
+    levelsByHls.set(hls, hls.levels.map(function(level: QualityLevel, idx: number) {
       var h = level.height || 0;
       var b = level.bitrate || 0;
       var label = h >= 2160 ? '4K' : h >= 1440 ? '2K' : h >= 1080 ? '1080P' :
                   h >= 720 ? '720P' : h >= 480 ? '480P' : h >= 360 ? '360P' : '\u81ea\u52a8';
       if (b) label += ' (' + (b / 1000000).toFixed(1) + 'M)';
       return { index: idx, label: label, height: h };
-    });
+    }));
     addQualityButton(hls);
   });
 }
 
 function addQualityButton(hls: QualityHls): void {
   const art = (window as QualityWindow).art;
-  if (!art || _hlsLevels.length <= 1) return;
+  const levels = levelsOf(hls);
+  if (!art || levels.length <= 1) return;
+
+  var controlsLeft = art.template?.$controlsLeft;
+  if (!controlsLeft) return;
+  // 同一个控制条只保留一个清晰度按钮（MANIFEST_PARSED 会随源切换再次触发）
+  var existing = controlsLeft.querySelector('.art-control-quality');
+  if (existing) existing.remove();
 
   var btn = document.createElement('div');
   btn.className = 'art-control art-control-quality';
@@ -51,14 +69,13 @@ function addQualityButton(hls: QualityHls): void {
 
   btn.onclick = function(e) {
     e.stopPropagation();
-    toggleQualityMenu(art, hls, btn);
+    toggleQualityMenu(art, hls, btn, levels);
   };
 
-  var controlsLeft = art.template?.$controlsLeft;
-  if (controlsLeft) controlsLeft.appendChild(btn);
+  controlsLeft.appendChild(btn);
 }
 
-function toggleQualityMenu(art: QualityArt, hls: QualityHls, btn: HTMLElement): void {
+function toggleQualityMenu(art: QualityArt, hls: QualityHls, btn: HTMLElement, levels: QualityEntry[]): void {
   var old = document.querySelector('.hls-quality-menu');
   if (old) { old.remove(); return; }
 
@@ -81,7 +98,7 @@ function toggleQualityMenu(art: QualityArt, hls: QualityHls, btn: HTMLElement): 
     updateQLabel(btn, '\u81ea\u52a8');
   }));
 
-  _hlsLevels.forEach(function(level) {
+  levels.forEach(function(level) {
     menu.appendChild(makeItem(level.label, hls.currentLevel === level.index, function() {
       hls.currentLevel = level.index;
       updateQLabel(btn, level.label);

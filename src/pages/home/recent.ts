@@ -78,7 +78,14 @@ export const HomeRecent: HomeRecentApi = (function (): HomeRecentApi {
     tr: '土耳其', id: '印尼', vi: '越南', tl: '菲律宾', ms: '马来', ar: '阿拉伯语', fa: '波斯语', he: '希伯来语'
   };
 
-  const day = (n: number): string => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  // TMDB 的 release_date / air_date 是当地日历日，必须按本地时区生成；
+  // 用 toISOString() 会取 UTC 日期，UTC+8 每天 00:00–07:59 会漏掉当天上映的影片。
+  const day = (n: number): string => {
+    const d = new Date(Date.now() + n * 864e5);
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${m}-${dd}`;
+  };
 
   const QUERIES: Record<string, QueryFactory> = {
     movie: () => ['discover/movie', {
@@ -177,7 +184,7 @@ export const HomeRecent: HomeRecentApi = (function (): HomeRecentApi {
       const raw = sessionStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const cached: RecentCachePayload = JSON.parse(raw);
-      if (!cached || Date.now() - cached.at > CACHE_TTL || !cached.data) return null;
+      if (!cached || !Number.isFinite(cached.at) || Date.now() - cached.at > CACHE_TTL || !cached.data) return null;
       return cached.data;
     } catch (e) { return null; }
   }
@@ -186,16 +193,16 @@ export const HomeRecent: HomeRecentApi = (function (): HomeRecentApi {
     try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* 忽略 */ }
   }
 
-  function loadType(type: string): Promise<NormalizedItem[]> {
+  function loadType(type: string): Promise<NormalizedItem[] | null> {
     const [endpoint, params] = QUERIES[type]();
     return fetchList(endpoint, params)
       .then(data => (data && Array.isArray(data.results) ? data.results : [])
         .filter(item => item && item.poster_path && (item.title || item.name))
         .slice(0, LIMIT)
         .map(item => normalize(type, item)))
-      .catch((err): NormalizedItem[] => {
+      .catch((err): null => {
         console.warn('[home] 最近更新加载失败', type, err);
-        return [];
+        return null;   // 失败不写缓存，下次进首页重试
       });
   }
 
@@ -257,14 +264,15 @@ export const HomeRecent: HomeRecentApi = (function (): HomeRecentApi {
       : loadType(type));
 
     readyPromise = Promise.all(pending).then(lists => {
-      const data: Record<string, NormalizedItem[]> = {};
+      const cacheable: Record<string, NormalizedItem[]> = {};
       let shown = 0;
       TYPES.forEach((type, i) => {
-        data[type] = lists[i];
-        if (rows[type] && renderRow(rows[type], lists[i])) shown++;
+        const list = lists[i] || [];
+        if (lists[i]) cacheable[type] = list;   // 只把成功的行写进缓存
+        if (rows[type] && renderRow(rows[type], list)) shown++;
       });
       section.hidden = shown === 0;
-      if (!cached) writeCache(data);
+      if (!cached) writeCache(cacheable);
     });
     return readyPromise;
   }

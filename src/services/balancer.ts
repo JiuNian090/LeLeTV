@@ -92,8 +92,14 @@ export class LoadBalancer {
             }
         });
 
-        // 初始化自定义API源
-        const customAPIs = JSON.parse(localStorage.getItem(scopedKey('customAPIs')) || '[]');
+        // 初始化自定义API源（存储值损坏时按空列表处理，避免构造阶段直接抛错）
+        let customAPIs: unknown[] = [];
+        try {
+            const parsed = JSON.parse(localStorage.getItem(scopedKey('customAPIs')) || '[]') as unknown;
+            if (Array.isArray(parsed)) customAPIs = parsed;
+        } catch (e) {
+            console.warn('[balancer] 自定义源配置损坏，按空列表处理', e);
+        }
         customAPIs.forEach((_: unknown, index: number) => {
             const customKey = `custom_${index}`;
             if (!this.apiStats.has(customKey)) {

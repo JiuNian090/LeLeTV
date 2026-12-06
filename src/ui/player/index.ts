@@ -612,10 +612,14 @@ function saveToHistory(): void {
     try {
         const history = StorageService.getViewingHistory() as ViewingHistoryItem[];
 
-        // 查找相同标题的剧集（不管播放源如何，只保留最新播放源）
-        const existingIndex = history.findIndex(item =>
-            item.title === videoInfo.title
-        );
+        // 优先按 showIdentifier 精确匹配，再按标题合并——与 services/viewing-history.ts 的规则保持一致，
+        // 否则同名不同作品会互相覆盖，同一部剧换个源又会多出一条。
+        const existingIndex = history.findIndex(item => {
+            if (videoInfo.showIdentifier && item.showIdentifier) {
+                return item.showIdentifier === videoInfo.showIdentifier;
+            }
+            return item.title === videoInfo.title;
+        });
 
         if (existingIndex !== -1) {
             // 找到相同标题的剧集：更新为最新播放源的信息

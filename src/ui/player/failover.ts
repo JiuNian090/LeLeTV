@@ -103,13 +103,22 @@ interface FailoverWindow extends Window {
         return Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
     }
 
-    /** 同一部片的判定：片名规范化后相同；或以它开头、后面只多几个字（沪语版、2023、第一季……），且不是短剧 */
+    /** 去掉片名尾部的语言/版本/年份标记（「沪语版」「2023」「高清」），但不碰「第二季/第二部」——续作是另一部片 */
+    function canonicalTitle(name: unknown): string {
+        let t = normTitle(name);
+        for (let i = 0; i < 3; i++) {
+            const next = t.replace(/(国语|粤语|沪语|川语|普通话|日语|英语|韩语|台语|导演剪辑|加长|未删减|完整|高清|超清|蓝光|hd|bd|4k)版?$/, '');
+            if (next === t || !next) break;
+            t = next;
+        }
+        return t.replace(/20\d{2}年?$/, '');
+    }
+
+    /** 同一部片的判定：规范化并去掉版本标记后完全一致才算；前缀相同不再算（续作会被误判成同一部） */
     function sameShow(r: FailoverSearchResult, want: string): number {
-        const n = normTitle(r.vod_name);
+        const n = canonicalTitle(r.vod_name);
         if (!n || !want) return 0;
-        if (n === want) return 2;
-        if (n.indexOf(want) === 0 && n.length - want.length <= 8 && !/短剧|微剧/.test(String(r.type_name || ''))) return 1;
-        return 0;
+        return n === want ? 2 : 0;
     }
 
     /** 结果页缓存里同一部片的其它片源：片名完全一致的在前，再按搜索时的响应快慢排 */
@@ -117,7 +126,7 @@ interface FailoverWindow extends Window {
         try {
             const cache = JSON.parse(sessionStorage.getItem(SEARCH_CACHE_KEY) || 'null') as { results?: FailoverSearchResult[] } | null;
             if (!cache || !Array.isArray(cache.results)) return [];
-            const want = normTitle(currentTitle());
+            const want = canonicalTitle(currentTitle());
             if (!want) return [];
             const seen: Record<string, boolean> = {};
             return cache.results
@@ -133,7 +142,7 @@ interface FailoverWindow extends Window {
     async function searchCandidate(src: FailoverSource): Promise<FailoverCandidate | null> {
         if (typeof searchByAPIAndKeyWord !== 'function') return null;
         const title = currentTitle();
-        const want = normTitle(title);
+        const want = canonicalTitle(title);
         const results = await withTimeout(searchByAPIAndKeyWord(src.key, title), SEARCH_TIMEOUT_MS) as unknown as FailoverSearchResult[];
         if (!Array.isArray(results)) return null;
         let best: FailoverSearchResult | null = null, bestScore = 0;

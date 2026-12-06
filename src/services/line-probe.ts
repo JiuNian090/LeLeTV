@@ -34,6 +34,9 @@ declare function shouldUseNativeHls(): boolean;
 
     const CACHE_KEY = 'leletv_line_probe';
     const TTL_MS = 10 * 60 * 1000;
+    // 判死的结论很快就可能变（线路临时抽风、CORS 抖动），只信 1 分钟；
+    // 否则一次网络错误会把一条好线路封 10 分钟，自动换线就把用户带走了。
+    const NEGATIVE_TTL_MS = 60 * 1000;
     const DETAIL_TIMEOUT_MS = 4000;
     const M3U8_TIMEOUT_MS = 5000;   // 清单 5 秒都拿不到的线路，起播也快不了
     const pending: Record<string, Promise<boolean> | undefined> = {};
@@ -56,7 +59,9 @@ declare function shouldUseNativeHls(): boolean;
     /** 缓存里的结论：true 能播 / false 不能播 / undefined 没探过或已过期 */
     function cached(source: string, vodId: string, index?: number): boolean | undefined {
         const hit = readCache()[keyOf(source, vodId, index)];
-        if (!hit || Date.now() - (hit.t || 0) > TTL_MS) return undefined;
+        if (!hit) return undefined;
+        const ttl = hit.ok ? TTL_MS : NEGATIVE_TTL_MS;
+        if (Date.now() - (hit.t || 0) > ttl) return undefined;
         return !!hit.ok;
     }
 

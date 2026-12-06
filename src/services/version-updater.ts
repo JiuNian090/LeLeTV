@@ -49,8 +49,9 @@ function compareVersions(a: string, b: string): number | null {
   var pb = parseVersionParts(b);
   if (!pa || !pb) return null;
 
-  if (pa.length === 1 && pb.length > 1) return 1;
-  if (pb.length === 1 && pa.length > 1) return -1;
+  // 单段纯数字是遗留时间戳（YYYYMMDDHHmm）：语义版本 a 对遗留 b 视为更新，反之视为更旧
+  if (pa.length > 1 && pb.length === 1) return 1;
+  if (pa.length === 1 && pb.length > 1) return -1;
 
   var len = Math.max(pa.length, pb.length);
   for (var i = 0; i < len; i++) {
