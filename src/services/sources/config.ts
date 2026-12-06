@@ -5,121 +5,118 @@
 // 这里保留 window getter/setter 代理，旧调用方零改动。
 import { API_SITES, selectedAPIs, setSelectedAPIs, customAPIs, setCustomAPIs, scopedKey, isHiddenContentMode, remoteDefaultKeys, remoteHiddenDefaultKeys } from '../../core/state';
 import type { CustomApiEntry } from '../../core/state';
+import { getPrivacyTokenSync, unlockPrivacyMode } from '../privacy';
 import { applyImportedSourcesFromCache } from './imported';
 import { applyRemoteApiSitesFromCache, syncRemoteApiSites } from './remote';
 
 export type { CustomApiEntry };
 
 interface ApiConfigWindow extends Window {
-    __ENV__?: { HIDDENKEY?: string };
     selectedAPIs?: string[];
     customAPIs?: CustomApiEntry[];
-    _jsSha256?: (input: string) => Promise<string>;
     // main.ts 里「远端源变化后重建设置页复选框」的具名入口（避免这里重复实现一遍）
     __LELETV_REFRESH_API_CHECKBOXES__?: () => void;
 }
 
-interface AdminModalOptions {
+interface PrivacyModalOptions {
     title?: string;
-    content?: (body: HTMLElement) => void;
-    width?: string;
-    closeOnBackdrop?: boolean;
-    onClose?: () => void;
+    content: (body: HTMLElement, modal: HTMLElement) => void;
 }
 
+declare function showModal(options: PrivacyModalOptions): HTMLElement;
 declare function showToast(message: string, type?: string, duration?: number): void;
-declare function showModal(options: AdminModalOptions): HTMLElement;
 
 const apiConfigWindow = window as ApiConfigWindow;
 if (typeof apiConfigWindow.selectedAPIs === 'undefined') {
     apiConfigWindow.selectedAPIs = [];
 }
 if (typeof apiConfigWindow.customAPIs === 'undefined') {
-    apiConfigWindow.customAPIs = JSON.parse(localStorage.getItem(scopedKey('customAPIs')) || '[]') as CustomApiEntry[];
+    // 存储值可能被手工改坏 / 被其他版本写脏：解析失败就按空列表继续，不能让整个 bundle 起不来
+    try {
+        const parsed = JSON.parse(localStorage.getItem(scopedKey('customAPIs')) || '[]') as unknown;
+        apiConfigWindow.customAPIs = Array.isArray(parsed) ? parsed as CustomApiEntry[] : [];
+    } catch (e) {
+        console.warn('[sources] 自定义源配置损坏，按空列表处理', e);
+        apiConfigWindow.customAPIs = [];
+    }
 }
 // 同步到 core/state 的共享状态（此后所有读写都走 state）
 setSelectedAPIs(apiConfigWindow.selectedAPIs || []);
 setCustomAPIs(apiConfigWindow.customAPIs || []);
 
-// 验证私密密码
+// 私密模式开关：需要单独的「私密口令」（不是邀请码）。
+// 口令提交给 Worker 校验，换回 12 小时隐私令牌；口令本身不落盘，页面里也没有任何口令的哈希。
+// 有邀请码但没有私密口令的人，永远拿不到私密源列表。
 function verifyAdminPassword(): Promise<boolean> {
-    return new Promise((resolve) => {
-        // 检查是否设置了私密密码
-        const adminPasswordHash = apiConfigWindow.__ENV__ && apiConfigWindow.__ENV__.HIDDENKEY;
-        if (!adminPasswordHash) {
-            showToast('未配置私密模式的访问密码，无法切换', 'error');
-            resolve(false);
-            return;
-        }
-
-        const overlay = showModal({
-            title: '私密模式',
-            // 点右上角 × 或点击遮罩关闭时也必须 resolve(false)。否则调用方的 await 会一直挂起，
-            // 开关视觉停留在「开」（存储未写入，刷新后才回退）
-            onClose: () => resolve(false),
-            content: (body) => {
+    if (getPrivacyTokenSync()) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (value: boolean): void => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
+        showModal({
+            title: '进入私密模式',
+            content: (body, modal) => {
                 body.innerHTML = `
+                    <p class="v2-confirm-text">私密源是独立的一批站点，需要单独的访问口令（不是邀请码）。</p>
                     <div class="v2-field">
-                        <p class="v2-confirm-text">切换到私密片源前，请输入访问密码。</p>
-                        <input type="password" id="adminPasswordInput" class="v2-input" placeholder="访问密码" autocomplete="current-password">
-                        <p id="adminPasswordError" class="v2-error hidden" role="alert"></p>
+                        <input type="password" class="v2-input" data-role="privacy-password"
+                               placeholder="私密模式口令" autocomplete="off" spellcheck="false">
                     </div>
+                    <p class="v2-empty-line" data-role="privacy-error"></p>
                     <div class="v2-dialog-foot">
-                        <button type="button" id="adminPasswordCancelBtn" class="v2-btn v2-btn--secondary">取消</button>
-                        <button type="button" id="adminPasswordSubmitBtn" class="v2-btn v2-btn--primary">确认</button>
+                        <button type="button" class="v2-btn v2-btn--secondary" data-role="cancel">取消</button>
+                        <button type="button" class="v2-btn v2-btn--primary" data-role="confirm">进入</button>
                     </div>
                 `;
-            }
-        });
+                const input = body.querySelector('[data-role="privacy-password"]') as HTMLInputElement | null;
+                const errorEl = body.querySelector('[data-role="privacy-error"]') as HTMLElement | null;
+                const confirmBtn = body.querySelector('[data-role="confirm"]') as HTMLButtonElement | null;
 
+                const submit = async (): Promise<void> => {
+                    const password = input ? input.value : '';
+                    if (!password) {
+                        if (errorEl) errorEl.textContent = '请输入私密模式口令';
+                        return;
+                    }
+                    if (confirmBtn) confirmBtn.disabled = true;
+                    const result = await unlockPrivacyMode(password);
+                    if (result.ok) {
+                        modal.remove();
+                        showToast('私密模式已开启', 'success');
+                        finish(true);
+                        return;
+                    }
+                    if (confirmBtn) confirmBtn.disabled = false;
+                    if (errorEl) errorEl.textContent = result.error || '口令不正确';
+                    if (input) input.select();
+                };
 
-        const passwordInput = overlay.querySelector('#adminPasswordInput') as HTMLInputElement;
-        const submitBtn = overlay.querySelector('#adminPasswordSubmitBtn') as HTMLElement;
-        const cancelBtn = overlay.querySelector('#adminPasswordCancelBtn') as HTMLElement;
-        const errorMsg = overlay.querySelector('#adminPasswordError') as HTMLElement;
-
-        // 聚焦到密码输入框
-        setTimeout(() => passwordInput?.focus(), 100);
-
-        const cleanup = () => { overlay.remove(); resolve(false); };
-
-        const verifyPassword = async () => {
-            const inputPassword = passwordInput.value.trim();
-            if (!inputPassword) {
-                errorMsg.textContent = '请输入访问密码';
-                errorMsg.classList.remove('hidden');
-                return;
-            }
-
-            try {
-                // 使用与服务器端相同的哈希方法
-                const inputHash = await apiConfigWindow._jsSha256!(inputPassword);
-                if (inputHash === adminPasswordHash) {
-                    overlay.remove();
-                    resolve(true);
-                } else {
-                    errorMsg.textContent = '密码不正确，请重试';
-                    errorMsg.classList.remove('hidden');
-                    passwordInput.select();
+                body.querySelector('[data-role="cancel"]')?.addEventListener('click', () => {
+                    modal.remove();
+                    finish(false);
+                });
+                if (confirmBtn) confirmBtn.addEventListener('click', submit);
+                if (input) {
+                    input.addEventListener('keydown', (event) => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            void submit();
+                        }
+                    });
+                    window.setTimeout(() => input.focus(), 30);
                 }
-            } catch (error) {
-                console.error('密码验证失败:', error);
-                errorMsg.textContent = '验证过程出错，请重试';
-                errorMsg.classList.remove('hidden');
-            }
-        };
-
-        submitBtn.addEventListener('click', verifyPassword);
-        cancelBtn.addEventListener('click', cleanup);
-
-        // 支持回车键提交
-        passwordInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') verifyPassword();
-        });
-
-        // 支持ESC键取消
-        overlay.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') cleanup();
+                // 弹窗被 X 或遮罩关掉时也要解除等待，否则开关会一直转圈
+                const observer = new MutationObserver(() => {
+                    if (!document.body.contains(modal)) {
+                        observer.disconnect();
+                        finish(false);
+                    }
+                });
+                observer.observe(document.body, { childList: true });
+            },
         });
     });
 }

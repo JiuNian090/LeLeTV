@@ -1,12 +1,3 @@
-// Cloudflare Pages Functions 使用的 sha256 实现
-// 注意：Cloudflare Pages Functions 运行在 Workers 环境中，不能直接导入前端 JS 文件
-async function sha256(message) {
-    const msgBuffer = new TextEncoder().encode(message);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
 // 从 HTML 里取出 <link rel="modulepreload"> 的 href
 // 浏览器解析 body 里的 link 要等 HTML 到手；把这些改写成响应头里的 Link，
 // Cloudflare 的 Early Hints 才有东西可发（线上原先只有 7 个空 href 的 Link 头）
@@ -49,14 +40,8 @@ export async function onRequest(context) {
 
     let html = await response.text();
 
-    const password = env.HIDDENKEY || '';
-    let passwordHash = '';
-    if (password) {
-      passwordHash = await sha256(password);
-    }
-    html = html.replace('window.__ENV__.HIDDENKEY = "{{HIDDENKEY}}";',
-      `window.__ENV__.HIDDENKEY = "${passwordHash}";`);
-
+    // 注意：这里绝不能把 HIDDENKEY 或其哈希注入页面。
+    // 代理凭据改为 /invite/verify、/invite/heartbeat 按设备签发的短期令牌（见 workers/tmdb-worker.js）。
     const tmdbWorkerUrl = env.TMDB_WORKER_URL || '';
     html = html.replace('window.__ENV__.TMDB_WORKER_URL = "{{TMDB_WORKER_URL}}";',
       `window.__ENV__.TMDB_WORKER_URL = "${tmdbWorkerUrl}";`);

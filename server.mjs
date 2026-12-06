@@ -56,14 +56,6 @@ app.use((req, res, next) => {
   next();
 });
 
-function sha256Hash(input) {
-  return new Promise((resolve) => {
-    const hash = crypto.createHash('sha256');
-    hash.update(input);
-    resolve(hash.digest('hex'));
-  });
-}
-
 // 读取当前版本号
 async function getVersion() {
   try {
@@ -75,18 +67,12 @@ async function getVersion() {
   }
 }
 
-// 渲染页面并注入密码哈希、Worker URL、版本号
-async function renderPage(filePath, hiddenKey) {
+// 渲染页面并注入 Worker URL、版本号
+async function renderPage(filePath) {
   try {
     let content = await fs.readFile(filePath, 'utf8');
 
-    // 注入隐藏内容密码
-    if (hiddenKey !== '') {
-      const sha256 = await sha256Hash(hiddenKey);
-      content = content.replaceAll('{{HIDDENKEY}}', sha256);
-    } else {
-      content = content.replaceAll('{{HIDDENKEY}}', '');
-    }
+    // 不再注入 HIDDENKEY 或其哈希：代理凭据是 /invite/verify、/invite/heartbeat 按设备签发的令牌
 
     // 注入 TMDB Worker URL
     // 播放页里这个占位符出现两次（邀请码脚本 + window.__ENV__），必须全部替换，
@@ -116,7 +102,7 @@ app.get(['/', '/index.html', '/src/pages/player/index.html'], async (req, res) =
         break;
     }
     
-    const content = await renderPage(filePath, config.hiddenKey);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
       errorLog('页面渲染错误:', error);
@@ -127,7 +113,7 @@ app.get(['/', '/index.html', '/src/pages/player/index.html'], async (req, res) =
 app.get('/s=:keyword', async (req, res) => {
   try {
     const filePath = join(__dirname, 'index.html');
-    const content = await renderPage(filePath, config.hiddenKey);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
     errorLog('搜索页面渲染错误:', error);
@@ -159,47 +145,37 @@ function isValidUrl(urlString) {
   }
 }
 
-// 验证代理请求的鉴权
+// 校验设备令牌（与 workers/tmdb-worker.js、functions/proxy 的算法保持一致）
+function verifyProxyToken(token, password) {
+  if (!token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 4 || parts[0] !== 'v1') return false;
+  const exp = Number(parts[1]);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const key = crypto.createHash('sha256').update('leletv-proxy-token-v1:' + password).digest();
+  const mac = crypto.createHmac('sha256', key).update(`v1.${parts[1]}.${parts[2]}`).digest('hex');
+  return mac === parts[3];
+}
+
+// 验证代理请求的鉴权：本地开发同样只认设备令牌（HIDDENKEY 的哈希已不再作为凭据）
 function validateProxyAuth(req) {
-  const authHash = req.query.auth;
-  const timestamp = req.query.t;
-  
-  // 获取服务器端密码哈希
-  const serverPassword = config.password;
-  
   // 在开发环境下，如果未设置密码，则允许访问
+  const serverPassword = config.password;
   if (!serverPassword) {
     console.log('开发环境：未设置 HIDDENKEY 环境变量，允许代理访问');
     return true;
   }
-  
-  // 使用 crypto 模块计算 SHA-256 哈希
-  const serverPasswordHash = crypto.createHash('sha256').update(serverPassword).digest('hex');
-  
-  // 在开发环境下，简化鉴权逻辑
-  if (config.debug && (!authHash || authHash !== serverPasswordHash)) {
-    console.log('开发环境：密码哈希不匹配，但仍允许访问');
-    console.log(`期望: ${serverPasswordHash}, 收到: ${authHash || '空'}`);
+
+  if (verifyProxyToken(req.query.tk, serverPassword)) return true;
+
+  // 在开发环境下，简化鉴权逻辑（调试时允许无令牌访问）
+  if (config.debug) {
+    console.log('开发环境：缺少有效设备令牌，但仍允许访问');
     return true;
   }
-  
-  if (!authHash || authHash !== serverPasswordHash) {
-    console.warn('代理请求鉴权失败：密码哈希不匹配');
-    console.warn(`期望: ${serverPasswordHash}, 收到: ${authHash}`);
-    return false;
-  }
-  
-  // 验证时间戳（10分钟有效期）
-  if (timestamp) {
-    const now = Date.now();
-    const maxAge = 10 * 60 * 1000; // 10分钟
-    if (now - parseInt(timestamp) > maxAge) {
-      console.warn('代理请求鉴权失败：时间戳过期');
-      return false;
-    }
-  }
-  
-  return true;
+
+  console.warn('代理请求鉴权失败：缺少有效设备令牌');
+  return false;
 }
 
 app.get('/proxy/:encodedUrl', async (req, res) => {

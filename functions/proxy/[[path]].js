@@ -224,9 +224,9 @@ export async function onRequest(context) {
     const { request, env, next, waitUntil } = context; // next 和 waitUntil 可能需要
     const url = new URL(request.url);
 
-    // 验证鉴权（主函数调用）
-    const isValidAuth = await validateAuth(request, env);
-    if (!isValidAuth) {
+    // 验证鉴权（主函数调用）：通过时拿到设备令牌，m3u8 子列表直接透传它
+    const proxyToken = await validateAuth(request, env);
+    if (!proxyToken) {
         return new Response(JSON.stringify({
             success: false,
             error: '代理访问未授权：请检查密码配置或鉴权参数'
@@ -268,60 +268,55 @@ export async function onRequest(context) {
 
     // --- 辅助函数 ---
 
-    // 验证代理请求的鉴权
-    async function validateAuth(request, env) {
-        const url = new URL(request.url);
-        const authHash = url.searchParams.get('auth');
-        const timestamp = url.searchParams.get('t');
-        
-        // 获取服务器端密码
-        const serverPassword = env.HIDDENKEY;
-        if (!serverPassword) {
-            console.error('服务器未设置 HIDDENKEY 环境变量，代理访问被拒绝');
-            return false;
-        }
-        
-        // 使用 SHA-256 哈希算法（与其他平台保持一致）
-        // 在 Cloudflare Workers 中使用 crypto.subtle
-        try {
-            const encoder = new TextEncoder();
-            const data = encoder.encode(serverPassword);
-            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-            const hashArray = Array.from(new Uint8Array(hashBuffer));
-            const serverPasswordHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-            
-            if (!authHash || authHash !== serverPasswordHash) {
-                console.warn('代理请求鉴权失败：密码哈希不匹配');
-                return false;
-            }
-        } catch (error) {
-            console.error('计算密码哈希失败:', error);
-            return false;
-        }
-        
-        // 验证时间戳（10分钟有效期）
-        if (timestamp) {
-            const now = Date.now();
-            const maxAge = 10 * 60 * 1000; // 10分钟
-            if (now - parseInt(timestamp) > maxAge) {
-                console.warn('代理请求鉴权失败：时间戳过期');
-                return false;
-            }
-        }
-        
-        return true;
+    // 验证代理请求的设备令牌（与 workers/tmdb-worker.js 的签发逻辑必须完全一致）
+    // 令牌格式：v1.<exp>.<base64url(deviceId)>.<hex(HMAC-SHA256(key, payload))>
+    // key = SHA-256("leletv-proxy-token-v1:" + HIDDENKEY)
+    // HIDDENKEY 本身及其哈希都不再作为凭据：旧方案把它们注入每个访客页面，等同于公开值。
+    async function proxyTokenKey(env) {
+        const buf = await crypto.subtle.digest(
+            'SHA-256', new TextEncoder().encode('leletv-proxy-token-v1:' + env.HIDDENKEY)
+        );
+        return crypto.subtle.importKey('raw', new Uint8Array(buf), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     }
 
-    // 验证鉴权（主函数调用）
-    if (!validateAuth(request, env)) {
-        return new Response('Unauthorized', { 
-            status: 401,
-            headers: {
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
-                'Access-Control-Allow-Headers': '*'
-            }
-        });
+    async function hmacHex(key, payload) {
+        const buf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // 校验通过返回令牌本身（m3u8 子列表要带着它继续访问），失败返回空串
+    async function validateAuth(request, env) {
+        if (!env.HIDDENKEY) {
+            console.error('服务器未设置 HIDDENKEY 环境变量，代理访问被拒绝');
+            return '';
+        }
+
+        const url = new URL(request.url);
+        const token = (url.searchParams.get('tk') || '').trim();
+        if (!token) {
+            console.warn('代理请求鉴权失败：缺少设备令牌');
+            return '';
+        }
+
+        const parts = token.split('.');
+        if (parts.length !== 4 || parts[0] !== 'v1') {
+            console.warn('代理请求鉴权失败：令牌格式不正确');
+            return '';
+        }
+        const exp = Number(parts[1]);
+        if (!Number.isFinite(exp) || exp <= Date.now()) {
+            console.warn('代理请求鉴权失败：令牌过期');
+            return '';
+        }
+
+        try {
+            const key = await proxyTokenKey(env);
+            const expected = await hmacHex(key, `v1.${parts[1]}.${parts[2]}`);
+            return expected === parts[3] ? token : '';
+        } catch (error) {
+            console.error('校验代理令牌失败:', error);
+            return '';
+        }
     }
 
     // 输出调试日志 (需要设置 DEBUG: true 环境变量)
@@ -385,22 +380,11 @@ export async function onRequest(context) {
     // 只把播放列表里插播的广告分片段删掉，并把相对 URI 绝对化（列表现在经 /proxy/ 访问，
     // 相对路径会以代理路径为基准解析，必须绝对化）。
 
-    async function sha256Hex(text) {
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    // 生成指向本代理的 m3u8 链接（子列表用）；重新签名，避免长片播到一半子请求过期
-    async function buildInternalM3u8ProxyUrl(targetUrl, env) {
-        let u = `/proxy/${encodeURIComponent(targetUrl)}?mode=m3u8`;
-        try {
-            if (env && env.HIDDENKEY) {
-                u += `&auth=${await sha256Hex(env.HIDDENKEY)}&t=${Date.now()}`;
-            }
-        } catch (e) {
-            logDebug(`[广告过滤] 生成子列表签名失败: ${e.message}`);
-        }
-        return u;
+    // 生成指向本代理的 m3u8 链接（子列表用）。
+    // 直接把本次请求已校验通过的设备令牌透传下去：令牌 7 天有效，长片播到一半不会失效，
+    // 也不必在边缘端重复签发。
+    function buildInternalM3u8ProxyUrl(targetUrl) {
+        return `/proxy/${encodeURIComponent(targetUrl)}?mode=m3u8&tk=${encodeURIComponent(proxyToken)}`;
     }
 
     function processMediaPlaylistFiltered(url, content) {
@@ -433,7 +417,7 @@ export async function onRequest(context) {
                     const v = lines[j].trim();
                     if (!v) continue;
                     if (v.startsWith('#')) break;
-                    out.push(await buildInternalM3u8ProxyUrl(resolveUrl(baseUrl, v), env));
+                    out.push(await buildInternalM3u8ProxyUrl(resolveUrl(baseUrl, v)));
                     i = j;
                     break;
                 }
@@ -756,6 +740,43 @@ export async function onRequest(context) {
         return processedVariant;
     }
 
+    // --- 目标地址护栏 ---
+    // 设备令牌是发给「进站的人」的，不能让持有者把本站当成内网 / 云元数据跳板。
+    // 采集站全部走域名，因此拒绝 IP 字面量与内网后缀不会误伤正常片源。
+    const BLOCKED_HOSTS = ['localhost', 'metadata.google.internal', 'metadata.goog'];
+    const BLOCKED_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.home.arpa'];
+
+    function isBlockedTarget(targetUrl) {
+        let parsed;
+        try { parsed = new URL(targetUrl); } catch (e) { return true; }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
+        const host = parsed.hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+        if (!host) return true;
+        if (BLOCKED_HOSTS.indexOf(host) >= 0) return true;
+        for (let i = 0; i < BLOCKED_SUFFIXES.length; i++) {
+            if (host.endsWith(BLOCKED_SUFFIXES[i])) return true;
+        }
+        // 内网 / 回环 / 链路本地 / 云元数据地址（含 IPv4 与 IPv6 字面量）；
+        // 公网 IP 字面量放行——部分采集站的分片确实走 IP
+        const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+        if (ipv4) {
+            const a = Number(ipv4[1]), b = Number(ipv4[2]);
+            if (a === 10 || a === 127 || a === 0) return true;
+            if (a === 169 && b === 254) return true;
+            if (a === 172 && b >= 16 && b <= 31) return true;
+            if (a === 192 && b === 168) return true;
+            if (a === 100 && b >= 64 && b <= 127) return true;
+            return false;
+        }
+        if (host.indexOf(':') >= 0) {
+            if (host === '::1' || host === '::') return true;
+            if (host.startsWith('fc') || host.startsWith('fd')) return true;
+            if (host.startsWith('fe80')) return true;
+            return false;
+        }
+        return false;
+    }
+
     // --- 主要请求处理逻辑 ---
 
     try {
@@ -767,6 +788,11 @@ export async function onRequest(context) {
         }
 
         logDebug(`收到代理请求: ${targetUrl}`);
+
+        if (isBlockedTarget(targetUrl)) {
+            logDebug(`拒绝代理到受限地址: ${targetUrl}`);
+            return createResponse('代理目标地址不被允许', 403);
+        }
 
         // mode=m3u8：仅改写播放列表（过滤插播广告分片），分片保持直连采集站
         const playlistOnly = (url.searchParams.get('mode') || '').split(',').includes('m3u8');
@@ -846,6 +872,10 @@ export async function onRequest(context) {
             finalHeaders.set("Access-Control-Allow-Origin", "*");
             finalHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
             finalHeaders.set("Access-Control-Allow-Headers", "*");
+            // 上游内容原样同源返回：禁掉 MIME 嗅探，并用 CSP sandbox 让任何被塞进来的
+            // HTML/脚本都运行在独立的不透明源里，读不到本站的 cookie 与 localStorage
+            finalHeaders.set('X-Content-Type-Options', 'nosniff');
+            finalHeaders.set('Content-Security-Policy', 'sandbox');
             return createResponse(content, 200, finalHeaders);
         }
 

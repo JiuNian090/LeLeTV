@@ -21,6 +21,9 @@ interface InviteVerifyResponse {
   message?: string;
   error?: string;
   updated?: boolean;
+  // 代理设备令牌（7 天有效，心跳续签）
+  proxy_token?: string;
+  proxy_token_exp?: number;
 }
 
 export const INVITE_AUTH = {
@@ -256,14 +259,37 @@ export const INVITE_AUTH = {
   /**
    * 保存认证信息
    */
-  saveAuth(data: { code?: string; device_name?: string; device_fingerprint?: string; device_signature?: string }): void {
+  saveAuth(data: {
+    code?: string;
+    device_name?: string;
+    device_fingerprint?: string;
+    device_signature?: string;
+    proxy_token?: string;
+    proxy_token_exp?: number;
+  }): void {
     localStorage.setItem(INVITE_AUTH.STORAGE_KEY, JSON.stringify({
       code: data.code,
       device_name: data.device_name,
       device_fingerprint: data.device_fingerprint,
       device_signature: data.device_signature || '',
+      proxy_token: data.proxy_token || '',
+      proxy_token_exp: data.proxy_token_exp || 0,
       verified_at: Date.now()
     }));
+  },
+
+  /**
+   * 滚动更新设备令牌（心跳 / 续期验证返回时调用），不动其它字段
+   */
+  _applyProxyToken(data: { proxy_token?: string; proxy_token_exp?: number }): void {
+    if (!data || !data.proxy_token) return;
+    const auth = INVITE_AUTH.getAuth();
+    if (!auth) return;
+    auth.proxy_token = data.proxy_token;
+    auth.proxy_token_exp = data.proxy_token_exp || 0;
+    try {
+      localStorage.setItem(INVITE_AUTH.STORAGE_KEY, JSON.stringify(auth));
+    } catch { /* 存储不可用时忽略，代理请求会拿不到令牌 */ }
   },
 
   /**
@@ -472,7 +498,9 @@ export const INVITE_AUTH = {
             code: code.trim().toUpperCase(),
             device_name: name,
             device_fingerprint: deviceId,
-            device_signature: signature ?? undefined
+            device_signature: signature ?? undefined,
+            proxy_token: data.proxy_token,
+            proxy_token_exp: data.proxy_token_exp
           });
           document.dispatchEvent(new CustomEvent('passwordVerified'));
           return { ok: true, is_admin: true, action: 'admin', message: '管理员验证成功' };
@@ -515,6 +543,8 @@ export const INVITE_AUTH = {
       if (!response.ok) return null;
       const data = await response.json().catch((): null => null) as InviteVerifyResponse | null;
       if (!data || data.ok !== true) return null;
+      // 心跳顺带续签代理令牌（设备被删除时服务端不再返回令牌）
+      INVITE_AUTH._applyProxyToken(data);
       return { updated: data.updated === true };
     } catch {
       // 静默失败，不影响用户体验

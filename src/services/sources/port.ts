@@ -1,4 +1,5 @@
 import { API_SITES, isHiddenContentMode } from '../../core/config';
+import { getPrivacyTokenSync } from '../privacy';
 import { customAPIs } from '../../core/state';
 import type { CustomApiEntry } from '../../core/state';
 import { initAPICheckboxes, updateSelectedApiCount } from './config';
@@ -67,7 +68,7 @@ interface SourceImportModalOptions {
 }
 
 interface SourceImportWindow extends Window {
-    __ENV__?: { HIDDENKEY?: string; TMDB_WORKER_URL?: string };
+    __ENV__?: { TMDB_WORKER_URL?: string };
 }
 
 declare function showModal(options: SourceImportModalOptions): HTMLElement;
@@ -416,7 +417,7 @@ function normalizeWorkerSourceUrl(parsedUrl: URL): boolean {
         } else {
             parsedUrl.searchParams.set(
                 'scope',
-                isHiddenContentMode() && env && env.HIDDENKEY ? 'all' : 'public'
+                isHiddenContentMode() && getPrivacyTokenSync() ? 'all' : 'public'
             );
         }
     }
@@ -427,8 +428,8 @@ function normalizeWorkerSourceUrl(parsedUrl: URL): boolean {
  * 从 URL 拉取并解析源列表。
  * Worker 分享链接用 scope=public|hidden|all 表示范围：
  *   - public：普通源，直接拉取；
- *   - hidden / all：需要隐私凭证。链接自带 key 时直接使用；
- *     否则要求接收方处于私密模式，自动附带 HIDDENKEY。
+ *   - hidden / all：需要隐私凭证。链接自带 key（管理员显式生成的分享凭证）时直接使用；
+ *     否则要求接收方处于私密模式，并自动附带本地设备令牌。
  */
 function handleSourceImportUrl(rawUrl: string): void {
     const url = String(rawUrl || '').trim();
@@ -444,8 +445,7 @@ function handleSourceImportUrl(rawUrl: string): void {
     let target = url;
     const headers: Record<string, string> = { 'Accept': 'application/json' };
     try {
-        const env = (window as SourceImportWindow).__ENV__;
-        const hiddenKey = env && env.HIDDENKEY;
+        const privacyToken = getPrivacyTokenSync();
         const parsedUrl = new URL(url);
         const isWorkerSource = normalizeWorkerSourceUrl(parsedUrl);
         if (isWorkerSource) {
@@ -454,7 +454,7 @@ function handleSourceImportUrl(rawUrl: string): void {
             let scope = (parsedUrl.searchParams.get('scope') || '').toLowerCase();
             if (scope !== 'public' && scope !== 'hidden' && scope !== 'all') {
                 // 旧链接没有 scope：私密模式导入全部，普通模式只导入普通源
-                scope = (hasLegacyHidden || (isHiddenContentMode() && hiddenKey)) ? 'all' : 'public';
+                scope = (hasLegacyHidden || (isHiddenContentMode() && privacyToken)) ? 'all' : 'public';
                 parsedUrl.searchParams.set('scope', scope);
             }
             if ((scope === 'hidden' || scope === 'all') && !hasShareKey) {
@@ -462,7 +462,7 @@ function handleSourceImportUrl(rawUrl: string): void {
                     showToast('该分享链接包含私密源，请先开启私密模式再导入', 'warning');
                     return;
                 }
-                if (hiddenKey) headers['Authorization'] = 'Bearer ' + hiddenKey;
+                if (privacyToken) headers['Authorization'] = 'Bearer ' + privacyToken;
             }
             target = parsedUrl.toString();
         }

@@ -16,6 +16,19 @@ import { isCategoryPageBlocked } from './router/index';
 import { LeLePages } from './router/page-loader';
 import { HomeRecent } from './pages/home/recent';
 import { HomeShelves } from './pages/home/shelves';
+import { getPrivacyTokenSync } from './services/privacy';
+import { HIDDEN_MODE_KEY } from './core/state';
+
+// 私密模式需要独立的私密口令，邀请码不算数：
+// 本地没有有效隐私令牌（12 小时）时，启动就回到正常域，开关显示为关闭；
+// 用户重新打开开关会被要求输入口令。这样「已登录但没被告知口令」的人看不到私密源。
+try {
+    if (localStorage.getItem(HIDDEN_MODE_KEY) === 'true' && !getPrivacyTokenSync()) {
+        localStorage.setItem(HIDDEN_MODE_KEY, 'false');
+    }
+} catch (e) {
+    // 存储不可用时按正常域处理
+}
 
 interface BootUiApi {
     setStage?: (progress: number, text: string) => void;

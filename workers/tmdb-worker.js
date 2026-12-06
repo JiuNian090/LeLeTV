@@ -12,7 +12,7 @@
 //
 // 视频源配置与管理面板（源列表已从 config.js 搬到 D1，表结构见 migrations/004_add_api_sites.sql）：
 // GET  /api-sites               公开只读，仅返回启用的普通源（边缘缓存 60s），defaults 为面板标记的默认源
-// GET  /api-sites/hidden        隐私模式读取（HIDDENKEY 或管理员 token），返回启用的私密源（18+）
+// GET  /api-sites/hidden        隐私模式读取（设备令牌 / 分享凭证 / 管理员 token），返回启用的私密源（18+）
 // GET  /admin                   管理面板页面（自带登录框，页面本身不鉴权）
 // POST /admin/login             账号（ADMINUSER）+ 密码（ADMINKEY）换取 Bearer token
 // GET  /admin/status            运行状态（TMDB 配置、D1 就绪、源数量），需管理员鉴权
@@ -26,7 +26,7 @@
 // 环境变量：
 // - TMDB_API_KEY (secret)
 // - ADMINUSER + ADMINKEY：管理员鉴权（Bearer = 其 SHA-256）；HIDDENKEY 不再具备管理员权限
-// - HIDDENKEY (secret)：隐私模式密码，只用于 /api-sites/hidden 读取私密源
+// - HIDDENKEY (secret)：代理设备令牌的签发密钥；HIDDENKEY 本身绝不进页面
 // - D1: INVITE_DB binding
 //
 // 缓存策略：
@@ -169,42 +169,203 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/* 管理员 token 的有效期：按 7 天滚动。
+ * token = SHA-256(ADMINKEY::ADMINUSER::<bucket>)，bucket = floor(now / 7 天)，
+ * 校验时同时接受当前与上一个 bucket —— 真实有效期 7~14 天，过期后管理面板收 401 并提示重新登录。
+ * 旧实现是常量哈希，一旦泄露（历史、截图、Referer、日志）就永久有效。
+ */
+const ADMIN_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** 管理员账号（ADMINUSER + ADMINKEY）对应的 Bearer token；未配置时返回空串 */
-async function adminToken(env) {
+async function adminToken(env, at = Date.now()) {
   const adminName = env.ADMINUSER || '';
   const adminCode = env.ADMINKEY || '';
   if (!adminName || !adminCode) return '';
-  return sha256Hex(adminCode + '::' + adminName);
+  const bucket = Math.floor(at / ADMIN_TOKEN_TTL_MS);
+  return sha256Hex(adminCode + '::' + adminName + '::' + bucket);
 }
 
 /**
  * 管理员专属鉴权：只认 ADMINKEY::ADMINUSER 换来的 token。
- * 绝不接受 HIDDENKEY —— 它的 hash 会被注入到每个访客页面，等同于公开值。
+ * 绝不接受 HIDDENKEY —— 过去它的哈希被注入到每个访客页面，等同于公开值；
+ * 代理凭据已改为按设备签发的短期令牌（见 signProxyToken）。
  * 面板页面在地址栏打开时带不了 Authorization，因此额外允许 ?key=<同一个 token>。
  */
 async function verifyAdminOnly(request, env, url) {
-  const expectedToken = await adminToken(env);
-  if (!expectedToken) return false;
-
   const authHeader = request.headers.get('Authorization') || '';
   let token = authHeader.replace('Bearer ', '').trim();
   if (!token && url) token = url.searchParams.get('key') || '';
-  return token === expectedToken;
+  if (!token) return false;
+
+  const current = await adminToken(env);
+  if (!current) return false;
+  if (token === current) return true;
+  // 上一个时间桶也给一次宽限：避免用户刚登录就跨过桶边界被判失效
+  const previous = await adminToken(env, Date.now() - ADMIN_TOKEN_TTL_MS);
+  return !!previous && token === previous;
+}
+
+/* ===== 代理凭据：按设备签发的短期令牌 =====
+ * HIDDENKEY 的值本身不再出现在任何页面里（旧方案把它的 SHA-256 注入 HTML，
+ * 等于把代理钥匙公开给所有访客）。现在只下发「设备令牌」：
+ *   v1.<exp>.<base64url(deviceId)>.<hex(HMAC-SHA256(key, "v1.<exp>.<dev>"))>
+ * key = SHA-256("leletv-proxy-token-v1:" + HIDDENKEY)，Pages Functions 用同一份 env 复算。
+ * 令牌绑定设备实例 ID、7 天过期；设备被删除后心跳不再续签，最多 7 天自然失效。
+ */
+const PROXY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function proxyTokenKey(env) {
+  const hex = await sha256Hex('leletv-proxy-token-v1:' + (env.HIDDENKEY || ''));
+  const bytes = new Uint8Array(hex.match(/.{2}/g).map(h => parseInt(h, 16)));
+  return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
+
+function b64urlEncode(text) {
+  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function hmacHex(key, payload) {
+  const buf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 为已登记设备签发代理令牌；未配置 HIDDENKEY 时返回空串 */
+async function signProxyToken(env, deviceId) {
+  if (!env.HIDDENKEY || !deviceId) return '';
+  const exp = Date.now() + PROXY_TOKEN_TTL_MS;
+  const dev = b64urlEncode(String(deviceId));
+  const payload = `v1.${exp}.${dev}`;
+  const key = await proxyTokenKey(env);
+  return `${payload}.${await hmacHex(key, payload)}`;
+}
+
+async function verifyProxyToken(env, token) {
+  if (!env.HIDDENKEY || !token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 4 || parts[0] !== 'v1') return false;
+  const exp = Number(parts[1]);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const payload = `v1.${parts[1]}.${parts[2]}`;
+  const key = await proxyTokenKey(env);
+  return (await hmacHex(key, payload)) === parts[3];
 }
 
 /**
- * 隐私模式读鉴权：只给 /api-sites/hidden 使用。
- * 接受隐私模式密码（HIDDENKEY 的 SHA-256）或管理员 token；不具备任何管理写权限。
+ * 分享链接里的隐私凭证：只出现在管理员显式生成的链接中，
+ * 和旧方案的区别是它绝不会被注入任何访客页面。链接泄露＝私密源泄露，面板已明确警告。
+ */
+async function shareToken(env) {
+  if (!env.HIDDENKEY) return '';
+  return sha256Hex('leletv-share-v1:' + env.HIDDENKEY);
+}
+
+async function verifyShareToken(env, token) {
+  if (!token) return false;
+  const expected = await shareToken(env);
+  return !!expected && token === expected;
+}
+
+/* ===== 私密模式口令：与站点邀请码、代理设备令牌完全独立 =====
+ * 私密源是另一批站点资源，只有被单独告知口令的人才能进私密模式。
+ * 口令从不下发页面：客户端在「解锁」时提交一次，换回 12 小时有效的隐私令牌：
+ *   pv1.<exp>.<base64url(deviceId)>.<hex(HMAC-SHA256(key, "pv1.<exp>.<dev>"))>
+ * key = SHA-256("leletv-privacy-token-v1:" + HIDDENKEY)。
+ * 注意：站点邀请码换来的代理设备令牌不能当私密口令用 —— 进站 ≠ 能看私密源。
+ */
+const PRIVACY_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+
+async function privacyTokenKey(env) {
+  const hex = await sha256Hex('leletv-privacy-token-v1:' + (env.HIDDENKEY || ''));
+  const bytes = new Uint8Array(hex.match(/.{2}/g).map(h => parseInt(h, 16)));
+  return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
+
+/** 私密口令校验通过后签发隐私令牌；未配置口令时返回空串 */
+async function signPrivacyToken(env, deviceId) {
+  if (!env.HIDDENKEY) return '';
+  const exp = Date.now() + PRIVACY_TOKEN_TTL_MS;
+  const dev = b64urlEncode(String(deviceId || 'web'));
+  const payload = `pv1.${exp}.${dev}`;
+  return `${payload}.${await hmacHex(await privacyTokenKey(env), payload)}`;
+}
+
+async function verifyPrivacyToken(env, token) {
+  if (!env.HIDDENKEY || !token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 4 || parts[0] !== 'pv1') return false;
+  const exp = Number(parts[1]);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const payload = `pv1.${parts[1]}.${parts[2]}`;
+  return (await hmacHex(await privacyTokenKey(env), payload)) === parts[3];
+}
+
+/**
+ * 私密模式读鉴权：只给 /api-sites/hidden、/sources.json 的私密范围使用。
+ * 只接受「私密口令换来的隐私令牌」、管理员显式分享凭证或管理员 token。
+ * 代理设备令牌不再放行：那是进站凭据，任何拿到邀请码的人都有，不能当私密口令。
  */
 async function verifyPrivateModeRead(request, env, url) {
   if (await verifyAdminOnly(request, env, url)) return true;
-  if (!env.HIDDENKEY) return false;
 
-  const expected = await sha256Hex(env.HIDDENKEY);
   const authHeader = request.headers.get('Authorization') || '';
-  let token = authHeader.replace('Bearer ', '').trim();
-  if (!token && url) token = url.searchParams.get('key') || '';
-  return token === expected;
+  const bearer = authHeader.replace('Bearer ', '').trim();
+  if (bearer && await verifyPrivacyToken(env, bearer)) return true;
+
+  const keyParam = url ? (url.searchParams.get('key') || '') : '';
+  return !!(keyParam && await verifyShareToken(env, keyParam));
+}
+
+// 私密口令失败节流：与管理员登录共用同一张失败表，但用 privacy: 前缀分开计数，
+// 避免两套口令互相锁死；内存态只挡自动化尝试，不是严格防线。
+const PRIVACY_MAX_FAILURES = 5;
+const PRIVACY_LOCK_MS = 10 * 60 * 1000;
+
+/**
+ * POST /api-sites/privacy/unlock —— body: { password, device_id }
+ * 校验 HIDDENKEY（私密模式口令），通过后签发 12 小时隐私令牌。
+ * 口令本身不下发前端、不落 localStorage；存下来的只有令牌。
+ */
+async function handlePrivacyUnlock(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return jsonResponse({ ok: false, error: '请求格式错误' }, 400);
+  }
+  if (!env.HIDDENKEY) {
+    return jsonResponse({ ok: false, error: '服务端未配置私密口令' }, 503);
+  }
+
+  const throttleKey = 'privacy:' + getClientIP(request);
+  const rec = _loginFailures.get(throttleKey);
+  if (rec && rec.lockedUntil && rec.lockedUntil > Date.now()) {
+    return jsonResponse(
+      { ok: false, error: '尝试次数过多，请稍后再试', retry_after_ms: rec.lockedUntil - Date.now() },
+      429
+    );
+  }
+
+  const password = String((body && body.password) || '');
+  const matched = !!password
+    && (await sha256Hex(password)) === (await sha256Hex(env.HIDDENKEY));
+  if (!matched) {
+    const cur = _loginFailures.get(throttleKey) || { count: 0, lockedUntil: 0 };
+    cur.count += 1;
+    if (cur.count >= PRIVACY_MAX_FAILURES) {
+      cur.lockedUntil = Date.now() + PRIVACY_LOCK_MS;
+      cur.count = 0;
+    }
+    _loginFailures.set(throttleKey, cur);
+    return jsonResponse({ ok: false, error: '口令不正确' }, 401);
+  }
+
+  _loginFailures.delete(throttleKey);
+  const deviceId = String((body && body.device_id) || '') || 'web';
+  return jsonResponse({
+    ok: true,
+    privacy_token: await signPrivacyToken(env, deviceId),
+    privacy_token_exp: Date.now() + PRIVACY_TOKEN_TTL_MS,
+  });
 }
 
 function getClientIP(request) {
@@ -519,12 +680,25 @@ async function handleVerify(request, env) {
   }
   
   // 检查是否是管理员账号（通过环境变量配置）
+  // 管理员走这条路时同样受登录节流约束（独立计数键，避免互邀用户把管理员锁死）
   const adminName = env.ADMINUSER || '';
   const adminCode = env.ADMINKEY || '';
-  if (adminName && adminCode &&
-      device_name.trim().toLowerCase() === adminName.toLowerCase() &&
-      code.trim().toUpperCase() === adminCode.toUpperCase()) {
-    return jsonResponse({ ok: true, is_admin: true, action: 'admin', message: '管理员验证成功' });
+  if (adminName && adminCode && device_name.trim().toLowerCase() === adminName.toLowerCase()) {
+    const adminIp = getClientIP(request);
+    const adminThrottle = loginThrottleState('invite-admin:' + adminIp);
+    if (adminThrottle.locked) {
+      const mins = Math.max(1, Math.ceil(adminThrottle.remainingMs / 60000));
+      return jsonResponse({ ok: false, error: `尝试次数过多，请 ${mins} 分钟后再试` }, 429);
+    }
+    if (code.trim().toUpperCase() === adminCode.toUpperCase()) {
+      return jsonResponse({
+        ok: true, is_admin: true, action: 'admin', message: '管理员验证成功',
+        proxy_token: await signProxyToken(env, deviceId),
+        proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+      });
+    }
+    // 账号撞上管理员名但密码不对：计一次失败，然后按普通邀请码继续（不泄露「这是管理员账号」）
+    recordLoginFailure('invite-admin:' + adminIp);
   }
   
   const invite = await env.INVITE_DB.prepare(
@@ -558,7 +732,11 @@ async function handleVerify(request, env) {
       + ' WHERE id = ?'
     ).bind(...renewArgs).run();
     
-    return jsonResponse({ ok: true, action: 'renewed', message: '欢迎回来' });
+    return jsonResponse({
+      ok: true, action: 'renewed', message: '欢迎回来',
+      proxy_token: await signProxyToken(env, deviceId),
+      proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+    });
   }
   
   // 设备实例 ID 未命中时，只有下面几道锁全部满足才接管旧记录（视为「同一台设备换了 ID」）：
@@ -583,7 +761,11 @@ async function handleVerify(request, env) {
           'UPDATE devices SET device_fingerprint = ?, device_name = ?, last_active_at = ?, ip_address = ?, browser = ? WHERE id = ?'
         ).bind(deviceId, device_name, Date.now(), getClientIP(request), getBrowserSummary(request), previousDevice.id).run();
 
-        return jsonResponse({ ok: true, action: 'restored', message: '欢迎回来' });
+        return jsonResponse({
+          ok: true, action: 'restored', message: '欢迎回来',
+          proxy_token: await signProxyToken(env, deviceId),
+          proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+        });
       }
     }
   }
@@ -614,7 +796,11 @@ async function handleVerify(request, env) {
   ).bind(...insertArgs).run();
   
   const action = deviceCount.count >= invite.max_devices ? 'evicted' : 'registered';
-  return jsonResponse({ ok: true, action, message: '验证成功' });
+  return jsonResponse({
+    ok: true, action, message: '验证成功',
+    proxy_token: await signProxyToken(env, deviceId),
+    proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+  });
 }
 
 async function handleHeartbeat(request, env) {
@@ -641,7 +827,12 @@ async function handleHeartbeat(request, env) {
     'UPDATE devices SET last_active_at = ? WHERE device_fingerprint = ?'
   ).bind(Date.now(), device_fingerprint).run();
   
-  return jsonResponse({ ok: true, updated: true });
+  // 在册设备顺带续签代理令牌（7 天滚动）。设备被删除后心跳返回 updated:false，不再续签
+  return jsonResponse({
+    ok: true, updated: true,
+    proxy_token: await signProxyToken(env, device_fingerprint),
+    proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+  });
 }
 
 async function handleGenerate(request, env) {
@@ -748,6 +939,22 @@ async function handleStats(request, env) {
 }
 
 // POST /invite/my-devices - 普通用户查询自己的设备
+/**
+ * 设备列表里的 IP 掩码：IPv4 只保留前两段、IPv6 只保留前两组。
+ * 同邀请码成员共用一张设备表，完整 IP 只对该设备自己可见。
+ */
+function maskIpAddress(ip) {
+  const text = String(ip || '').trim();
+  if (!text) return '';
+  if (text.indexOf(':') >= 0) {
+    const groups = text.split(':').filter(Boolean);
+    return groups.slice(0, 2).join(':') + ':*';
+  }
+  const parts = text.split('.');
+  if (parts.length === 4) return parts[0] + '.' + parts[1] + '.*.*';
+  return '***';
+}
+
 async function handleMyDevices(request, env) {
   const body = await request.json();
   const { code, device_fingerprint } = body;
@@ -781,7 +988,10 @@ async function handleMyDevices(request, env) {
     is_active: !!invite.is_active,
     max_devices: invite.max_devices,
     device_count: devices.results.length,
-    devices: devices.results
+    devices: devices.results.map(d => Object.assign({}, d, {
+      is_self: d.device_fingerprint === device_fingerprint,
+      ip_address: d.device_fingerprint === device_fingerprint ? d.ip_address : maskIpAddress(d.ip_address)
+    }))
   });
 }
 
@@ -1007,9 +1217,8 @@ function buildApiSitesVersion(rows) {
 /**
  * 管理接口鉴权：只认「登录换来的 token」（ADMINKEY::ADMINUSER 的 SHA-256）。
  *
- * 页面上公开的 window.__ENV__.HIDDENKEY 不再具备任何管理权限：
- * 它被 functions/_middleware.js 注入到每个访客的 HTML 里，等同于公开值。
- * HIDDENKEY 只保留给 /api-sites/hidden 的隐私模式读取（verifyPrivateModeRead）。
+ * 页面上曾公开的 window.__ENV__.HIDDENKEY 已彻底移除（旧方案把它的哈希注入每个访客的 HTML）：
+ * HIDDENKEY 现在只作为设备令牌的签发密钥，以及 /api-sites/hidden 的鉴权来源（verifyPrivateModeRead）。
  */
 
 function apiSitesCacheKey(url, hidden) {
@@ -1726,7 +1935,7 @@ async function handleApiSiteShare(request, env, url) {
     if (!env.HIDDENKEY) {
       return jsonResponse({ ok: false, error: '未配置 HIDDENKEY，无法生成带凭证的私密分享链接' }, 400);
     }
-    token = await sha256Hex(env.HIDDENKEY);
+    token = await shareToken(env);
   }
 
   const base = new URL('/sources.json', url.origin);
@@ -1795,7 +2004,7 @@ function recordLoginFailure(ip) {
 /**
  * POST /admin/login —— body: { username, password }
  * 账号比对 ADMINUSER、密码比对 ADMINKEY，比较方式与邀请码管理员登录（handleVerify）保持一致：
- * 账号不分大小写，密码同样不分大小写。成功后返回可长期使用的 Bearer token。
+ * 账号不分大小写，密码同样不分大小写。成功后返回 7 天滚动的 Bearer token（见 adminToken）。
  */
 async function handleAdminLogin(request, env) {
   const ip = getClientIP(request);
@@ -2949,7 +3158,16 @@ async function handleApiSitesRequest(request, env, ctx, url) {
       return await serveApiSites(env, ctx, url, false);
     }
 
-    // 私密源：与公开接口同一套读取逻辑，但必须先通过管理员鉴权
+    // 私密模式解锁：提交私密口令换隐私令牌。口令校验与令牌签发都在服务端完成，
+    // 前端只保存令牌；没有口令的人即使有邀请码也读不到私密源。
+    if (path === '/api-sites/privacy/unlock') {
+      if (request.method !== 'POST') {
+        return jsonResponse({ ok: false, error: '不支持的请求方法' }, 405);
+      }
+      return await handlePrivacyUnlock(request, env);
+    }
+
+    // 私密源：与公开接口同一套读取逻辑，但必须先通过私密口令（或管理员 token / 分享凭证）
     if (path === '/api-sites/hidden' && request.method === 'GET') {
       if (!await verifyPrivateModeRead(request, env, url)) {
         return jsonResponse({ ok: false, error: '隐私模式验证失败' }, 401);

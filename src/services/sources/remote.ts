@@ -1,5 +1,6 @@
 import { isHiddenContentMode } from '../../core/config';
 import type { ApiSite } from '../../core/config';
+import { getPrivacyTokenSync } from '../privacy';
 import { setRemoteDefaultKeys } from '../../core/state';
 
 /**
@@ -44,7 +45,7 @@ interface RemoteSourcesResponse {
 }
 
 interface RemoteSourcesWindow extends Window {
-    __ENV__?: { TMDB_WORKER_URL?: string; HIDDENKEY?: string };
+    __ENV__?: { TMDB_WORKER_URL?: string };
     API_SITES?: Record<string, ApiSite>;
     extendAPISites?: (sites: Record<string, ApiSite>) => void;
     applyRemoteApiSitesFromCache?: () => string[];
@@ -250,10 +251,10 @@ export function syncRemoteApiSites(): Promise<string[]> {
     const base = remoteSourcesBaseUrl();
     if (!base) return Promise.resolve([]);
 
-    const hiddenMode = (typeof isHiddenContentMode === 'function') && isHiddenContentMode();
-    // 私密源接口要求隐私模式凭证；页面上公开的 HIDDENKEY hash 就是它
-    // （现在只能读 /api-sites/hidden，不再具备任何管理权限）
-    const token = hiddenMode ? ((remoteSourcesWindow.__ENV__ && remoteSourcesWindow.__ENV__.HIDDENKEY) || '') : '';
+    const hiddenMode = typeof isHiddenContentMode === 'function' && isHiddenContentMode();
+    // 私密源接口要求「私密模式口令换来的隐私令牌」，不是邀请码换来的代理令牌：
+    // 有邀请码但没被告知私密口令的人拿不到列表。没有令牌时不发请求，私密域自然为空。
+    const token = hiddenMode ? (getPrivacyTokenSync() || '') : '';
 
     const controller = (typeof AbortController === 'function') ? new AbortController() : null;
     const timer = setTimeout(() => { if (controller) controller.abort(); }, REMOTE_SOURCES_TIMEOUT_MS);
