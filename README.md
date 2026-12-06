@@ -97,7 +97,7 @@ LeLeTV 是一个自用的在线视频搜索与观看平台，仅用于个人学�
 
 ### 历史与设备
 - **观看历史**：自动记录集数与进度（30 秒防抖），今天/昨天/本周/更早分组，最多 50 条
-- **设备管理**：显示本邀请码与设备数，查看设备列表并标出当前设备，支持重命名本设备、刷新、退出登录、剔除其他设备，点邀请码即可复制
+- **设备管理**：显示本邀请码与设备数，查看设备列表并标出当前设备（其他设备只显示所在网段），支持重命名本设备、刷新、退出登录、剔除其他设备，点邀请码即可复制
 - **分享**：移动端调起系统分享面板，桌面端复制「站点地址 + 邀请码」文案
 
 ### 数据源与缓存
@@ -113,7 +113,9 @@ LeLeTV 是一个自用的在线视频搜索与观看平台，仅用于个人学�
 
 ## 🔐 邀请码验证系统
 
-项目内置基于 **Cloudflare D1** 的邀请码验证系统，是线上环境的**唯一**访问控制方式：设备指纹 + 心跳机制管理访问权限。
+项目内置基于 **Cloudflare D1** 的邀请码验证系统，是线上环境的**唯一**访问控制方式：设备指纹 + 心跳机制管理访问权限。登录成功后由 Worker 签发设备令牌，前端所有代理请求凭它放行，令牌随心跳续签，设备被移除后不再续签、到期自然失效。
+
+私密模式另有一把独立口令（`HIDDENKEY`）：首次开启私密模式时输入，换取短时令牌；它与邀请码相互独立，管理员不给口令，用户就进不了私密域。
 
 > **两种模式**：配置了 `TMDB_WORKER_URL` 走线上模式，邀请码校验与设备管理全部生效；未配置时进入**本地预览模式**，邀请码弹窗仅作展示、点「进入」即可，不发送心跳，设置页也不渲染设备与邀请码管理面板。
 
@@ -153,6 +155,8 @@ LeLeTV 是一个自用的在线视频搜索与观看平台，仅用于个人学�
 | **心跳** | 每 5 分钟上报一次，页面 `pagehide` 时补发，维持设备活跃状态 |
 | **设备上限** | 每个邀请码默认最多 5 台设备，超限自动剔除最久未活跃设备 |
 | **持久登录** | 验证信息存入 localStorage，关闭页面无需重新登录 |
+| **代理设备令牌** | 登录成功时签发，随心跳续签；代理与私密源接口凭它放行，设备被移除后不再续签 |
+| **私密模式口令** | 与邀请码相互独立的口令；在设置里开启私密模式时输入，换取短时令牌，不写入页面、不落本地磁盘；连续输错 5 次锁定 10 分钟 |
 | **邀请码格式** | `LELE-XXXX-XXXX`（排除易混淆字符 O/0/I/1） |
 | **管理员登录** | 用环境变量 `ADMINUSER` + `ADMINKEY` 登录，无需额外密码弹窗 |
 
@@ -161,9 +165,10 @@ LeLeTV 是一个自用的在线视频搜索与观看平台，仅用于个人学�
 | 文件 | 说明 |
 |------|------|
 | `src/services/invitation.ts` | 指纹生成、验证、心跳、登录状态、管理员 token 计算 |
+| `src/services/privacy.ts` | 私密模式口令解锁、隐私令牌存取与过期判断 |
 | `src/pages/settings/admin-panel.ts` | 管理员面板：生成/启停/删除邀请码、统计、备注、设备管理 |
 | `src/pages/settings/user-devices.ts` | 普通用户设备面板：查看邀请码与设备、重命名、剔除设备 |
-| `workers/tmdb-worker.js` | Worker 端 `/invite/*` API（verify / heartbeat / generate / list / toggle / stats / my-devices / remove-device / set-remark / rename-device / delete-code）、`/api-sites` 数据源下发、`/img/*` 海报代理（边缘缓存 30 天）、`/admin` 管理面板 |
+| `workers/tmdb-worker.js` | Worker 端 `/invite/*` API（verify / heartbeat / generate / list / toggle / stats / my-devices / remove-device / set-remark / rename-device / delete-code）、`/api-sites` 数据源下发（含 `/api-sites/privacy/unlock` 私密口令解锁）、`/img/*` 海报代理（边缘缓存 30 天）、`/admin` 管理面板 |
 | `migrations/001_create_tables.sql` | D1 表结构（`invitation_codes` + `devices`） |
 | `migrations/002_add_remark.sql` | 邀请码备注字段 |
 | `migrations/003_add_device_signature.sql` | 设备签名字段（同型号设备区分） |
@@ -298,7 +303,7 @@ LeLeTV/
 │   ├── boot.ts                 #   启动编排（鉴权 → 首页 → 进入）
 │   ├── core-entry.ts           #   core bundle 入口
 │   ├── core/                   #   配置、共享状态、存储、HTTP、加密、时序
-│   ├── services/               #   采集站 API、搜索、负载均衡、TMDB 元数据、邀请码、主题、观看记录、源导入导出、相关推荐
+│   ├── services/               #   采集站 API、搜索、负载均衡、TMDB 元数据、邀请码、私密口令、主题、观看记录、源导入导出、相关推荐
 │   ├── ui/                     #   Toast/模态框、导航、品牌画布、PWA、播放器（ui/player）
 │   ├── pages/                  #   首页/分类/历史/设置/关于/项目说明片段、播放页、页面脚本与样式
 │   ├── router/                 #   路由、页面按需加载、预取
@@ -381,7 +386,7 @@ npm run dev
    | `TMDB_API_KEY` | 是 | 第一步获取的 TMDB 密钥 |
    | `ADMINUSER` | 是 | 管理员登录设备名（例如 `admin`） |
    | `ADMINKEY` | 是 | 管理员登录邀请码 |
-   | `HIDDENKEY` | 否 | 私密内容过滤密码 |
+   | `HIDDENKEY` | 否 | 私密模式口令（加密）；同时是代理设备令牌、隐私令牌、分享凭证的签发密钥 |
 
    也可用 CLI：`npx wrangler secret put TMDB_API_KEY` 等。
 
@@ -414,7 +419,7 @@ npm run dev
    | 变量名 | 必填 | 说明 |
    |--------|------|------|
    | `TMDB_WORKER_URL` | 是 | Worker 地址，**不要带末尾斜杠** |
-   | `HIDDENKEY` | 否 | 与 Worker 保持一致，用于 HTML 注入哈希 |
+   | `HIDDENKEY` | 否 | 与 Worker 保持一致；用于校验代理设备令牌，不再注入任何页面 |
    | `CACHE_TTL` / `MAX_RECURSION` / `USER_AGENTS_JSON` / `DEBUG` | 否 | 视频代理行为调优 |
 
 5. 回到 **部署** 列表，对最新部署执行 **重试部署** 让变量生效
@@ -481,6 +486,8 @@ npm run dev
 | `/manifest.json` | `no-cache` | PWA 启动屏配色更新后需及时生效 |
 | `/image/*`、`/libs/*` | `public, max-age=604800, immutable` | 缓存 7 天，配合 `?v=` 失效 |
 | `/dist/*` | `public, max-age=31536000, immutable` | 文件名带内容哈希，缓存 1 年 |
+| `/src/styles/*`、`/src/pages/*/style.css` | `public, max-age=604800, immutable` | 页面样式，缓存 7 天 |
+| `/src/pages/*.html` | `no-cache` | 页面模板，需及时更新 |
 | `/*` | CSP | 见 `_headers` 中的 `Content-Security-Policy` |
 
 > `/proxy/*` 与 `/api/*` 不匹配上述规则，走 Cloudflare 默认行为。
@@ -495,8 +502,8 @@ npm run dev
 | 负载均衡统计 | localStorage | 永久 |
 | 云端数据源配置 | localStorage | 保留上次成功拉取的结果（首屏先用缓存，随后后台同步最新） |
 | 界面偏好（主题配色 / 动态效果 / 首页与导航布局 / 关灯） | localStorage | 永久（正常与私密模式各存一套） |
-| 线路预检结论 | sessionStorage | 10 分钟 |
-| 首页「最近更新」 | sessionStorage | 30 分钟 |
+| 线路预检结论 | sessionStorage | 可用结论 10 分钟，失败结论 1 分钟（失败不长期缓存） |
+| 首页「最近更新」 | sessionStorage | 30 分钟（加载失败不写入缓存） |
 | 起播换线记录 | sessionStorage | 会话内（最多换 3 次） |
 | 临时播放进度 | localStorage | 24 小时自动清理 |
 | TMDB 边缘缓存 | Cloudflare 边缘 | 首页/分类/详情 24h，搜索 1h |
@@ -504,7 +511,7 @@ npm run dev
 
 ### 版本管理
 
-版本号保存在 `VERSION.txt`（当前 `v4.3.1`），`npm run build` 时由 `scripts/generate-version.mjs` 完成：
+版本号保存在 `VERSION.txt`（当前 `v4.4.0`），`npm run build` 时由 `scripts/generate-version.mjs` 完成：
 
 1. 替换 HTML 中的 `{{LELETV_VERSION}}` 占位符
 2. 为所有 CSS/JS 引用追加 `?v=<版本号>` 缓存参数
@@ -515,6 +522,18 @@ npm run dev
 ## 📝 更新日志
 
 > 最近 3 条，完整历史见 [CHANGELOG.md](CHANGELOG.md) 或站内「关于」页面。
+
+### v4.4.0 (2026-12-06)
+- 🎉 新增 私密模式改为独立口令：只有在设置里输过私密口令的设备才能看到私密源，邀请码不再等同于私密口令
+- 🔧 修复 代理请求改由登录后签发的凭证放行，页面里不再出现可被外人复用的口令
+- ✨ 优化 首页与分类页的首屏体积明显下降，打开更快；分类页改为进入时才加载
+- 🔧 修复 首页「最近更新」在凌晨时段会漏掉当天上映的影片
+- 🔧 修复 同一部剧切换不同片源后，观看历史会互相覆盖
+- 🔧 修复 线路预检偶尔把正常线路误判为不可用，播放中频繁自动换线
+- 🔧 修复 切集或退出全屏后，画质选择与自动连播偶尔失常
+- 🔧 修复 设置里的数据源配置异常时，整页打不开
+- ⚡ 调整 管理员登录状态改为定期失效，长期未登录需重新登录一次
+- ⚡ 调整 管理面板的设备列表里，其他设备只显示所在网段
 
 ### v4.3.1 (2026-12-01)
 - 🔧 修复 启动屏片头「LeLeTV」的 V 字笔画方向反了，改为从左往右书写
@@ -527,10 +546,6 @@ npm run dev
 - 🎨 样式 启动屏改为沿字形一笔书写，加载进度藏在笔画里；开场与切换共用同一套字标动画
 - 🎨 样式 更换配色时整套颜色平滑溶合，新色从色盘位置泛出，不再一次性跳色
 - ✨ 优化 海报改由边缘代理缓存后下发，首页与分类页的图片加载更快、更稳
-
-### v4.2.6 (2026-11-07)
-- 🎉 新增 数据源管理面板可把任意源「设为默认」，前端按该配置初始化默认勾选，不再固定取前几个源
-- ✨ 优化 未配置默认源时沿用原有默认勾选；导出与导入源列表会一并带上默认标记
 
 <p align="center"><a href="CHANGELOG.md"><strong>更多更新日志 →</strong></a></p>
 

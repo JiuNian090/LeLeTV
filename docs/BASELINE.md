@@ -2,9 +2,9 @@
 
 > 生成命令：`node scripts/analyze.js`
 >
-> 版本：`v4.1.2`
+> 版本：`v4.3.1`
 >
-> 生成时间：2026-10-21
+> 生成时间：2026-12-06
 
 ## 口径说明
 
@@ -16,21 +16,22 @@
 
 | bundle | 首屏 | 入口 | 闭包 | 产物 |
 |---|---|---|---|---|
-| `leletv-core` | 是 | 29.7 KB | 48.4 KB | dist/leletv-core.TLP7XLZ7.js |
-| `leletv-app` | 是 | 151.8 KB | 219.7 KB | dist/leletv-app.HIH44NNA.js |
-| `leletv-category` | 否 | 0.2 KB | 24.8 KB | dist/leletv-category.MC4E3V2Z.js |
-| `leletv-settings` | 否 | 40.4 KB | 40.6 KB | dist/leletv-settings.K6HVJ4BS.js |
-| `leletv-player` | 否 | 60.9 KB | 111.8 KB | dist/leletv-player.HTLYS5FH.js |
-| **首屏 core + app** | 是 | — | **253.3 KB** | 共享 chunk 去重 |
+| `leletv-core` | 是 | 27.3 KB | 49.0 KB | dist/leletv-core.3T6TZC3E.js |
+| `leletv-app` | 是 | 139.8 KB | 211.8 KB | dist/leletv-app.ADQLBXAF.js |
+| `leletv-category` | 否 | 22.9 KB | 49.6 KB | dist/leletv-category.34VID2HC.js |
+| `leletv-settings` | 否 | 45.0 KB | 45.2 KB | dist/leletv-settings.VMF44BHR.js |
+| `leletv-player` | 否 | 68.1 KB | 117.9 KB | dist/leletv-player.TZQT3V24.js |
+| **首屏 core + app** | 是 | — | **242.9 KB** | 共享 chunk 去重 |
 
 ## 共享 chunk
 
 | chunk | 体积 |
 |---|---|
-| `dist/chunks/chunk-WHDQFA34.js` | 1.7 KB |
-| `dist/chunks/chunk-OU5FXBAD.js` | 19.1 KB |
-| `dist/chunks/chunk-7Q6E6MP4.js` | 3.8 KB |
-| `dist/chunks/chunk-4LHFJ6FC.js` | 33.9 KB |
-| `dist/chunks/chunk-BBO4XO2U.js` | 7.6 KB |
-| `dist/chunks/chunk-HUQAYQNG.js` | 5.3 KB |
+| `dist/chunks/chunk-WCZOBEC4.js` | 6.9 KB |
+| `dist/chunks/chunk-LFBVMO3B.js` | 19.1 KB |
+| `dist/chunks/chunk-Z7URRTGG.js` | 3.8 KB |
+| `dist/chunks/chunk-YUKXFEII.js` | 31.3 KB |
+| `dist/chunks/chunk-LCJJCGIV.js` | 7.1 KB |
+| `dist/chunks/chunk-NQPQKJZW.js` | 3.6 KB |
+| `dist/chunks/chunk-MGHVVJIA.js` | 3.8 KB |
 | `dist/chunks/chunk-DWOYCZYJ.js` | 0.2 KB |

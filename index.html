@@ -30,9 +30,9 @@
          Worker 域名的 preconnect 在文件末尾的环境变量脚本里按需创建。 -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/libs/geist/Geist-Regular.woff2?v=v3.4.0">
     <!-- 播放页 bundle 的文件名（打包脚本会更新），结果页出来后用它预取播放页资源 -->
-    <meta name="leletv-player-bundle" content="dist/leletv-player.5GPLIHSW.js">
+    <meta name="leletv-player-bundle" content="dist/leletv-player.TZQT3V24.js">
     <!-- 非首页页面的按需 bundle（构建脚本会更新文件名） -->
-    <meta name="leletv-page-bundles" content='{"category":"dist/leletv-category.J3D3HSTM.js","settings":"dist/leletv-settings.VMF44BHR.js"}'>
+    <meta name="leletv-page-bundles" content='{"category":"dist/leletv-category.34VID2HC.js","settings":"dist/leletv-settings.VMF44BHR.js"}'>
 
     <!-- PWA：添加到主屏/桌面后以独立窗口运行（无浏览器 UI） -->
     <!-- mobile-web-app-capable 为标准化写法（Chrome 已废弃 apple-* 前缀）；apple-* 保留以兼容 iOS Safari -->
@@ -48,24 +48,25 @@
     <!-- 样式：变量与背景 → 通用组件 → 首页。
          views.css（内页）与 admin.css（设置页面板）改由 src/router/page-loader.ts 的 LeLePages
          在首次进入对应页面时按需注入，不再占用首屏。 -->
-    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.3.1">
-    <link rel="stylesheet" href="/src/styles/base.css?v=v4.3.1">
-    <link rel="stylesheet" href="/src/pages/home/style.css?v=v4.3.1">
+    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.4.0">
+    <link rel="stylesheet" href="/src/styles/base.css?v=v4.4.0">
+    <link rel="stylesheet" href="/src/pages/home/style.css?v=v4.4.0">
 
     <!-- 首屏脚本预载，放在 head 而不是 body 末尾：
          <script type="module"> 要等解析到 body 末尾才开始下载，跨境线路单程 150~250ms，
          等于把整个 bundle 的下载推后一整段 HTML 解析时间。这里提前声明 modulepreload，
          让 JS 与 HTML/CSS 并行下载；执行位置仍由 body 末尾的 <script type="module"> 决定，行为不变。 -->
     <!-- #bundle-preload -->
-    <link rel="modulepreload" href="dist/leletv-core.SFOJBS3C.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-HWPWPFJI.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-Z7URRTGG.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-C7ZP77W2.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-MGHVVJIA.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-DWOYCZYJ.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/leletv-app.YXIDDFSH.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-LFBVMO3B.js?v=v4.3.1">
-    <link rel="modulepreload" href="dist/chunks/chunk-3OHTP4II.js?v=v4.3.1">
+    <link rel="modulepreload" href="dist/leletv-core.3T6TZC3E.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-WCZOBEC4.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-Z7URRTGG.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-LCJJCGIV.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-MGHVVJIA.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-DWOYCZYJ.js">
+    <link rel="modulepreload" href="dist/leletv-app.ADQLBXAF.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-LFBVMO3B.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-YUKXFEII.js">
+    <link rel="modulepreload" href="dist/chunks/chunk-NQPQKJZW.js">
 
     <!-- Geist 字体：本地自托管（原先走 cdn.jsdelivr.net，跨境抖动会拖慢首屏；libs/* 命中长缓存） -->
     <style>
@@ -1410,22 +1411,21 @@
     </footer>
 
     <!-- 引入纯 JS sha256（HTTP 下依然可用） -->
-    <script src="/libs/sha256.min.js?v=v4.3.1"></script>
+    <script src="/libs/sha256.min.js?v=v4.4.0"></script>
     <script>
         window._jsSha256 = window.sha256;
     </script>
 
     <!-- 入口 bundle 由 scripts/build-bundles.mjs 按实际产物注入（不手写 dist 地址，避免哈希过期 404）：
          注入位置在「环境变量注入脚本」之前 -->
-    <script type="module" src="dist/leletv-core.SFOJBS3C.js?v=v4.3.1"></script>
-    <script type="module" src="dist/leletv-app.YXIDDFSH.js?v=v4.3.1"></script>
+    <script type="module" src="dist/leletv-core.3T6TZC3E.js?v=v4.4.0"></script>
+    <script type="module" src="dist/leletv-app.ADQLBXAF.js?v=v4.4.0"></script>
 
     <!-- 环境变量注入脚本 -->
     <script>
         window.__ENV__ = window.__ENV__ || {};
-        window.__ENV__.HIDDENKEY = "{{HIDDENKEY}}";
         window.__ENV__.TMDB_WORKER_URL = "{{TMDB_WORKER_URL}}";
-        window.__LELETV_VERSION__ = "v4.3.1";
+        window.__LELETV_VERSION__ = "v4.4.0";
         // 鉴权与 TMDB 都走同一个 Worker：在首次请求前先建好 DNS/TLS，省掉登录时的一次握手
         (function () {
             var base = window.__ENV__.TMDB_WORKER_URL;
