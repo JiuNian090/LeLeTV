@@ -992,23 +992,14 @@ export function showPage(n: string): void {
     handlePageLoad(n);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  // 粒子过渡（数据域切换重载）时跳过视图过渡：首帧直达已把设置页显示出来，
-  // 再叠一层 cross-fade 会与粒子汇聚打架
+  // 页面切换不使用 document.startViewTransition：浏览器会给整页拍快照，
+  // 上一页比视口高时，快照会被等比塞进视口，手机上会先闪出一个「缩小版当前页」
+  // （主屏应用和普通标签页都会）。这里直接换页，由 .page-content.active 的
+  // v2PageIn 淡入动画负责观感，任何设备上表现一致。
   function _show() {
     // 片段加载期间用户已切到别的页面：丢弃这次迟到的显示
     if (token !== _pageShowToken) return;
-    if (document.startViewTransition && !_particleIncoming) {
-      var transition = document.startViewTransition(_apply);
-      // 连着切页（或页面切到后台）时，上一次过渡会被浏览器中止，这几个 promise 会以 InvalidStateError 拒绝，
-      // 属于正常情况，不让它冒成「未处理的 Promise 错误」
-      var trans = transition as unknown as Record<string, Promise<void> | undefined>;
-      ['ready', 'finished', 'updateCallbackDone'].forEach(function (key: string) {
-        var task = trans[key];
-        if (task && typeof task.catch === 'function') task.catch(function () {});
-      });
-    } else {
-      _apply();
-    }
+    _apply();
   }
 
   // 非首页页面按需加载：先补齐 HTML 片段、页面样式与页面脚本，再显示；
