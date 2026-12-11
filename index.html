@@ -48,9 +48,9 @@
     <!-- 样式：变量与背景 → 通用组件 → 首页。
          views.css（内页）与 admin.css（设置页面板）改由 src/router/page-loader.ts 的 LeLePages
          在首次进入对应页面时按需注入，不再占用首屏。 -->
-    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.4.0">
-    <link rel="stylesheet" href="/src/styles/base.css?v=v4.4.0">
-    <link rel="stylesheet" href="/src/pages/home/style.css?v=v4.4.0">
+    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.4.1">
+    <link rel="stylesheet" href="/src/styles/base.css?v=v4.4.1">
+    <link rel="stylesheet" href="/src/pages/home/style.css?v=v4.4.1">
 
     <!-- 首屏脚本预载，放在 head 而不是 body 末尾：
          <script type="module"> 要等解析到 body 末尾才开始下载，跨境线路单程 150~250ms，
@@ -63,7 +63,7 @@
     <link rel="modulepreload" href="dist/chunks/chunk-LCJJCGIV.js">
     <link rel="modulepreload" href="dist/chunks/chunk-MGHVVJIA.js">
     <link rel="modulepreload" href="dist/chunks/chunk-DWOYCZYJ.js">
-    <link rel="modulepreload" href="dist/leletv-app.ADQLBXAF.js">
+    <link rel="modulepreload" href="dist/leletv-app.HR7GO365.js">
     <link rel="modulepreload" href="dist/chunks/chunk-LFBVMO3B.js">
     <link rel="modulepreload" href="dist/chunks/chunk-YUKXFEII.js">
     <link rel="modulepreload" href="dist/chunks/chunk-NQPQKJZW.js">
@@ -1411,21 +1411,21 @@
     </footer>
 
     <!-- 引入纯 JS sha256（HTTP 下依然可用） -->
-    <script src="/libs/sha256.min.js?v=v4.4.0"></script>
+    <script src="/libs/sha256.min.js?v=v4.4.1"></script>
     <script>
         window._jsSha256 = window.sha256;
     </script>
 
     <!-- 入口 bundle 由 scripts/build-bundles.mjs 按实际产物注入（不手写 dist 地址，避免哈希过期 404）：
          注入位置在「环境变量注入脚本」之前 -->
-    <script type="module" src="dist/leletv-core.3T6TZC3E.js?v=v4.4.0"></script>
-    <script type="module" src="dist/leletv-app.ADQLBXAF.js?v=v4.4.0"></script>
+    <script type="module" src="dist/leletv-core.3T6TZC3E.js?v=v4.4.1"></script>
+    <script type="module" src="dist/leletv-app.HR7GO365.js?v=v4.4.1"></script>
 
     <!-- 环境变量注入脚本 -->
     <script>
         window.__ENV__ = window.__ENV__ || {};
         window.__ENV__.TMDB_WORKER_URL = "{{TMDB_WORKER_URL}}";
-        window.__LELETV_VERSION__ = "v4.4.0";
+        window.__LELETV_VERSION__ = "v4.4.1";
         // 鉴权与 TMDB 都走同一个 Worker：在首次请求前先建好 DNS/TLS，省掉登录时的一次握手
         (function () {
             var base = window.__ENV__.TMDB_WORKER_URL;

@@ -18,9 +18,9 @@
     <link rel="manifest" href="/manifest.json">
     
     <!-- 样式：变量与背景 → 通用组件 → 播放页 -->
-    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.4.0">
-    <link rel="stylesheet" href="/src/styles/base.css?v=v4.4.0">
-    <link rel="stylesheet" href="/src/pages/player/style.css?v=v4.4.0">
+    <link rel="stylesheet" href="/src/styles/variables.css?v=v4.4.1">
+    <link rel="stylesheet" href="/src/styles/base.css?v=v4.4.1">
+    <link rel="stylesheet" href="/src/pages/player/style.css?v=v4.4.1">
     
     <meta http-equiv="Cache-Control" content="no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -266,7 +266,7 @@
     </div>
 
     <!-- 引入纯 JS sha256（HTTP 下依然可用） -->
-    <script src="/libs/sha256.min.js?v=v4.4.0"></script>
+    <script src="/libs/sha256.min.js?v=v4.4.1"></script>
     <script>
         // 保存原始 js‑sha256 实现，避免被 password.js 覆盖
         window._jsSha256 = window.sha256;
@@ -286,8 +286,8 @@
         })();
     </script>
     
-    <script src="/libs/hls.min.js?v=v4.4.0" defer crossorigin="anonymous"></script>
-    <script src="/libs/artplayer.min.js?v=v4.4.0" defer crossorigin="anonymous"></script>
+    <script src="/libs/hls.min.js?v=v4.4.1" defer crossorigin="anonymous"></script>
+    <script src="/libs/artplayer.min.js?v=v4.4.1" defer crossorigin="anonymous"></script>
     <link rel="modulepreload" href="/dist/chunks/chunk-WCZOBEC4.js">
     <link rel="modulepreload" href="/dist/chunks/chunk-Z7URRTGG.js">
     <link rel="modulepreload" href="/dist/chunks/chunk-LCJJCGIV.js">
@@ -295,8 +295,8 @@
     <link rel="modulepreload" href="/dist/chunks/chunk-DWOYCZYJ.js">
     <link rel="modulepreload" href="/dist/chunks/chunk-YUKXFEII.js">
     <link rel="modulepreload" href="/dist/chunks/chunk-NQPQKJZW.js">
-    <script type="module" src="/dist/leletv-core.3T6TZC3E.js?v=v4.4.0"></script>
-    <script type="module" src="/dist/leletv-player.TZQT3V24.js?v=v4.4.0"></script>
+    <script type="module" src="/dist/leletv-core.3T6TZC3E.js?v=v4.4.1"></script>
+    <script type="module" src="/dist/leletv-player.TZQT3V24.js?v=v4.4.1"></script>
 
     <script>
         // 创建全局环境变量对象
@@ -304,7 +304,7 @@
         
         // 注入服务器端环境变量 (将由服务器端替换)
         window.__ENV__.TMDB_WORKER_URL = "{{TMDB_WORKER_URL}}";
-        window.__LELETV_VERSION__ = "v4.4.0";
+        window.__LELETV_VERSION__ = "v4.4.1";
 
         // 确保首页按钮功能正常
         function ensureGoHome() {
