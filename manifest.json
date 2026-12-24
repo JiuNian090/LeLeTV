@@ -3,9 +3,10 @@
     "short_name": "LeLeTV",
     "description": "多源影视检索与播放",
     "start_url": "/index.html",
-    "display": "standalone",
+    "display": "fullscreen",
     "display_override": [
         "window-controls-overlay",
+        "fullscreen",
         "standalone",
         "minimal-ui"
     ],

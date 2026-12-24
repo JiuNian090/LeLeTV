@@ -40,7 +40,14 @@ export const LeLePwa: PwaApi = (function (): PwaApi {
 
   function isStandalone(): boolean {
     try {
-      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (navigator as PwaNavigator).standalone === true;
+      if ((navigator as PwaNavigator).standalone === true) return true;
+      var mq = window.matchMedia;
+      if (!mq) return false;
+      // 已安装的窗口不止 standalone 一种形态：安卓全屏（fullscreen）、桌面窗口控件覆盖（window-controls-overlay）也算
+      return mq('(display-mode: standalone)').matches
+        || mq('(display-mode: fullscreen)').matches
+        || mq('(display-mode: window-controls-overlay)').matches
+        || mq('(display-mode: minimal-ui)').matches;
     } catch (e) { return false; }
   }
 
