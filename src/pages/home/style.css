@@ -1256,8 +1256,8 @@ html:not([data-home-hub="off"]) .home-layout.v2-home {
 }
 
 html:not([data-home-hub="off"]) .v2-hero {
-    min-height: calc(100vh - 64px - 320px * var(--hub-s, 1));
-    min-height: calc(100svh - 64px - 320px * var(--hub-s, 1));
+    min-height: calc(100vh - 64px - 320px * var(--hub-s, 1) - env(safe-area-inset-top, 0px));
+    min-height: calc(100svh - 64px - 320px * var(--hub-s, 1) - env(safe-area-inset-top, 0px));
     align-content: center;
 }
 
@@ -1268,8 +1268,8 @@ html:not([data-home-hub="off"]) .v2-hub {
 
 @media (max-width: 720px) {
     html:not([data-home-hub="off"]) .v2-hero {
-        min-height: calc(100vh - 56px - 320px * var(--hub-s, 1));
-        min-height: calc(100svh - 56px - 320px * var(--hub-s, 1));
+        min-height: calc(100vh - 56px - 320px * var(--hub-s, 1) - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - 320px * var(--hub-s, 1) - env(safe-area-inset-top, 0px));
     }
 }
 
@@ -1291,8 +1291,8 @@ html[data-home-shelves="off"] #homeRecent {
 
 /* 两块都关掉：只剩标题和搜索框，整体在视口里居中 */
 html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
-    min-height: calc(100vh - 64px - 118px);
-    min-height: calc(100svh - 64px - 118px);
+    min-height: calc(100vh - 64px - 118px - env(safe-area-inset-top, 0px));
+    min-height: calc(100svh - 64px - 118px - env(safe-area-inset-top, 0px));
     align-content: center;
     padding-top: 0;
     padding-bottom: 40px;
@@ -1300,8 +1300,8 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
 
 @media (max-width: 720px) {
     html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
-        min-height: calc(100vh - 56px - 160px);
-        min-height: calc(100svh - 56px - 160px);
+        min-height: calc(100vh - 56px - 160px - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - 160px - env(safe-area-inset-top, 0px));
     }
 }
 
@@ -1341,9 +1341,9 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
 
     /* 开启聚合动效：动效紧接搜索框，并完整显示在首屏内 */
     html:not([data-home-hub="off"]) .v2-hero {
-        min-height: calc(100vh - 56px - 850px * var(--hub-s) - var(--v2-s5));
-        min-height: calc(100svh - 56px - 850px * var(--hub-s) - var(--v2-s5));
-        min-height: calc(100svh - 56px - 850px * var(--hub-s) - var(--v2-s5) - env(safe-area-inset-bottom, 0px));
+        min-height: calc(100vh - 56px - 850px * var(--hub-s) - var(--v2-s5) - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - 850px * var(--hub-s) - var(--v2-s5) - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - 850px * var(--hub-s) - var(--v2-s5) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
         align-content: end;
         /* 搜索框不贴到动效上：底部留一点余量，LeLeTV 与搜索框整体上移 */
         padding-bottom: clamp(28px, 7vh, 80px);
@@ -1380,8 +1380,8 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
 
     /* 两块都关：保持原来的居中简洁首页 */
     html[data-home-hub="off"][data-home-shelves="off"] .v2-hero {
-        min-height: calc(100vh - 56px);
-        min-height: calc(100svh - 56px);
+        min-height: calc(100vh - 56px - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - env(safe-area-inset-top, 0px));
         align-content: center;
         /* 居中但重心明显偏上：底部多留一段空白，内容中心随之上移，避免视觉上往下坠 */
         padding-bottom: clamp(64px, 20vh, 180px);
@@ -1391,9 +1391,34 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
        标题区缩短到「视口 − 导航 − 页脚」，页脚正好落在屏幕底部；
        padding 同步减去页脚高度，内容重心保持在原来的偏上位置。 */
     html[data-home-hub="off"][data-home-shelves="off"] .v2-hero {
-        min-height: calc(100vh - 56px - var(--home-footer-h, 92px));
-        min-height: calc(100svh - 56px - var(--home-footer-h, 92px));
+        min-height: calc(100vh - 56px - var(--home-footer-h, 92px) - env(safe-area-inset-top, 0px));
+        min-height: calc(100svh - 56px - var(--home-footer-h, 92px) - env(safe-area-inset-top, 0px));
         padding-bottom: max(16px, calc(20vh - var(--home-footer-h, 92px)));
+    }
+}
+
+/* 横屏手机（矮而宽）：竖屏那套「一屏居中」不生效，标题区本身的高度就超过
+   「一屏 − 导航 − 页脚」，会多出几像素的滚动。简洁首页在这里把字标和间距收一档，
+   底部只留一点空隙，保证「导航 + 标题区 + 页脚」正好落在一屏里。 */
+@media (orientation: landscape) and (max-height: 500px) {
+    html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
+        padding-bottom: 12px;
+    }
+
+    html[data-home-hub="off"][data-home-shelves="off"] .v2-hero {
+        gap: 10px;
+    }
+
+    html[data-home-hub="off"][data-home-shelves="off"] .v2-hero .v2-hero-glassbox {
+        width: clamp(120px, 22vh, 200px);
+    }
+
+    html[data-home-hub="off"][data-home-shelves="off"] .v2-hero .v2-search-wrap {
+        margin-top: 10px;
+    }
+
+    html[data-home-hub="off"][data-home-shelves="off"] .v2-hero .v2-hero-title {
+        font-size: 14px;
     }
 }
 
