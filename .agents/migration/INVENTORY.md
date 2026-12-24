@@ -1,6 +1,6 @@
 # INVENTORY — 全量文件清单（阶段 -1 初版）
 
-> 权威来源：`git ls-files`（当前共 **369** 个跟踪文件；迁移前基线 326，阶段 -1 / 0 新增的文档与脚本均已登记）。
+> 权威来源：`git ls-files`（当前共 **320** 个跟踪文件；迁移前基线 326，阶段 -1 / 0 新增的文档与脚本均已登记）。
 > 本表逐文件登记，一个不许漏；`check-coverage` 校验要求条目数 == `git ls-files` 数量。
 > 生成时间：2026-10-21；分支：`refactor/slim-arch`；基线 tag：`pre-refactor`。
 
@@ -19,11 +19,12 @@
 
 | 去向类型 | 数量 |
 |---|---|
-| keep | 278 |
-| migrated | 85 |
-| pending | 2 |
+| keep | 397 |
+| migrated | 68 |
+| pending | 0 |
 | suspected-unused | 4 |
-| **合计** | **369** |
+| merge | 2 |
+| **合计** | **471** |
 
 > 疑似无用初判：`service-worker.js`、`image/brand/leletv-lockup.svg`、`image/brand/leletv-mark.svg`、`image/brand/leletv-wordmark-currentcolor.svg`。全部只登记，不删除。
 
@@ -566,6 +567,22 @@
 | 457 | `DESIGN.md` | 设计规范：色彩 / 字体 / 启动屏动效契约 | keep | — | — | — | done | 补登记：设计基线文档 |
 | 458 | `PRODUCT.md` | 产品定位与页面清单 | keep | — | — | — | done | 补登记：产品基线文档 |
 | 459 | `migrations/005_add_api_site_default.sql` | D1 迁移：云端数据源默认选中标记（红区） | keep | — | — | — | done | 补登记：禁止修改；未执行时 Worker 自动降级 |
+
+## 阶段补登记（v4.4.0–v4.4.2）
+
+| # | 原路径 | 职责 | 去向类型 | 目标路径 | 合并目标 | 批准记录 | 状态 | 备注 |
+|---|---|---|---|---|---|---|---|---|
+| 460 | `.github/workflows/ci.yml` | CI：typecheck / 测试 / check 门禁 | keep | — | — | — | done | 补登记：随「门禁补全与 CI 上线」提交引入 |
+| 461 | `scripts/test/cards.test.ts` | 搜索卡片合并 / 排序单元测试 | keep | — | — | — | done | 补登记：随测试文件入库 |
+| 462 | `scripts/test/dom-stub.ts` | node --test 用的最小 DOM 桩 | keep | — | — | — | done | 补登记 |
+| 463 | `scripts/test/domain-switch.test.ts` | 换域回归测试 | keep | — | — | — | done | 补登记 |
+| 464 | `scripts/test/image-proxy.test.ts` | Worker /img 图床代理测试 | keep | — | — | — | done | 补登记 |
+| 465 | `scripts/test/migrate-player-url.test.ts` | 旧播放页链接改写测试 | keep | — | — | — | done | 补登记 |
+| 466 | `scripts/test/shelves-poster.test.ts` | 海报懒加载测试 | keep | — | — | — | done | 补登记 |
+| 467 | `scripts/test/user-devices.test.ts` | 设备管理工具函数测试 | keep | — | — | — | done | 补登记 |
+| 468 | `src/services/privacy.ts` | 私密模式独立口令令牌的存取与清理 | keep | — | — | — | done | 补登记：v4.4.0 私密口令改造引入 |
+| 469 | `scripts/test/admin-session-renewal.test.ts` | 管理员会话续签回归测试（v4.4.2） | keep | — | — | — | done | 补登记 |
+| 470 | `scripts/test/proxy-auth-expiry.test.ts` | 代理 401 会话过期统一处理测试（v4.4.2） | keep | — | — | — | done | 补登记 |
 
 ## 生成后自检
 

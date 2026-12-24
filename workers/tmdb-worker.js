@@ -693,6 +693,8 @@ async function handleVerify(request, env) {
     if (code.trim().toUpperCase() === adminCode.toUpperCase()) {
       return jsonResponse({
         ok: true, is_admin: true, action: 'admin', message: '管理员验证成功',
+        // 滚动管理员令牌：客户端用于心跳续签代理令牌，以及邀请码管理面板鉴权
+        admin_token: await adminToken(env),
         proxy_token: await signProxyToken(env, deviceId),
         proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
       });
@@ -820,6 +822,18 @@ async function handleHeartbeat(request, env) {
   ).bind(device_fingerprint).first();
   
   if (!device) {
+    // 管理员登录不写 devices 表（见 handleVerify 管理员分支），所以这里没有在册记录可查。
+    // 凭滚动管理员令牌给管理员续签代理令牌：只要管理员在令牌有效期内打开过站点，
+    // 代理令牌就会被心跳不断续上；令牌失效后这里返回 updated:false，由前端引导重新登录。
+    if (await verifyAdminOnly(request, env)) {
+      return jsonResponse({
+        ok: true, updated: true, is_admin: true,
+        // 只要旧令牌仍在宽限期内就下发当前滚动令牌，管理员持续使用就不会掉线
+        admin_token: await adminToken(env),
+        proxy_token: await signProxyToken(env, device_fingerprint),
+        proxy_token_exp: Date.now() + PROXY_TOKEN_TTL_MS
+      });
+    }
     return jsonResponse({ ok: true, updated: false });
   }
   
@@ -2443,7 +2457,21 @@ input[type=file]::file-selector-button:hover{background:#2a2a30;color:#e0e0e0}
     }
     return fetch(path, opt).then(function (r) {
       return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; })
-        .then(function (data) { data.status = r.status; return data; });
+        .then(function (data) {
+          data.status = r.status;
+          // 任何接口返回 401 都说明登录态已失效：统一清 token 并回到登录框，
+          // 不能让面板停留在「看起来还登录着」的状态（原先只有首屏 status 检查会处理 401）
+          if (r.status === 401) {
+            token = '';
+            writeStored('');
+            allSites = [];
+            listEl.innerHTML = '';
+            statGrid.innerHTML = '';
+            siteCount.textContent = '';
+            showLogin('登录已过期，请重新登录', true);
+          }
+          return data;
+        });
     });
   }
 

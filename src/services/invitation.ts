@@ -8,7 +8,8 @@
  * 4. 登录状态管理
  */
 
-import { sha256 } from '../core/crypto';
+import { HIDDEN_MODE_KEY } from '../core/state';
+import { clearPrivacyMode } from './privacy';
 
 type InviteWindow = Window & {
   __ENV__?: { TMDB_WORKER_URL?: string };
@@ -21,6 +22,8 @@ interface InviteVerifyResponse {
   message?: string;
   error?: string;
   updated?: boolean;
+  // 滚动管理员令牌（仅管理员登录返回；用于心跳续签与邀请码管理面板鉴权）
+  admin_token?: string;
   // 代理设备令牌（7 天有效，心跳续签）
   proxy_token?: string;
   proxy_token_exp?: number;
@@ -292,6 +295,26 @@ export const INVITE_AUTH = {
     } catch { /* 存储不可用时忽略，代理请求会拿不到令牌 */ }
   },
 
+  /** 读取滚动管理员令牌（leletv_admin_session.token） */
+  _getAdminToken(): string {
+    try {
+      const raw = localStorage.getItem('leletv_admin_session');
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { token?: string };
+      return String(parsed && parsed.token || '');
+    } catch {
+      return '';
+    }
+  },
+
+  /** 滚动更新管理员令牌（心跳续签时服务端会下发新的滚动令牌） */
+  _applyAdminToken(adminToken: string): void {
+    if (!adminToken) return;
+    try {
+      localStorage.setItem('leletv_admin_session', JSON.stringify({ token: adminToken, verified_at: Date.now() }));
+    } catch { /* 忽略 */ }
+  },
+
   /**
    * 清除认证信息（登出）
    */
@@ -417,6 +440,46 @@ export const INVITE_AUTH = {
   },
 
   /**
+   * 登录态已过期：代理请求 401、令牌无法续签、管理员滚动令牌失效。
+   * 与 handleDeviceRemoved 的区别只是文案与触发原因：这里统一清会话（含私密令牌），
+   * 让界面回到登录框，不能继续显示成“已登录”。若当时处在私密模式，顺便退回正常域。
+   */
+  handleSessionExpired(kind?: 'admin' | 'proxy') {
+    try {
+      INVITE_AUTH.stopHeartbeat();
+      INVITE_AUTH._clearSession();
+
+      let wasHidden = false;
+      try {
+        wasHidden = localStorage.getItem(HIDDEN_MODE_KEY) === 'true';
+        clearPrivacyMode();
+        if (wasHidden) localStorage.setItem(HIDDEN_MODE_KEY, 'false');
+      } catch (e) { /* 存储不可用时忽略 */ }
+
+      const loginModal = document.getElementById('inviteLoginModal');
+      if (loginModal) {
+        const loginBtn = document.getElementById('inviteLoginBtn') as HTMLButtonElement | null;
+        if (loginBtn) loginBtn.disabled = false;
+        const codeInput = document.getElementById('inviteCodeInput') as HTMLInputElement | null;
+        if (codeInput) codeInput.value = '';
+
+        const loginError = document.getElementById('inviteLoginError');
+        if (loginError) {
+          loginError.textContent = kind === 'admin' ? '管理员登录已过期，请重新登录' : '登录已过期，请重新登录';
+          loginError.classList.remove('hidden');
+        }
+        loginModal.style.display = 'flex';
+        setTimeout(() => (document.getElementById('inviteDeviceName') as HTMLInputElement | null)?.focus(), 150);
+      }
+
+      // 私密域的数据已经不可用：整页回到正常域，走一遍启动鉴权（会停在登录框）
+      if (wasHidden) window.location.reload();
+    } catch (e) {
+      console.error('处理登录过期出错:', e);
+    }
+  },
+
+  /**
    * 检查是否已验证
    */
   isVerified() {
@@ -488,7 +551,8 @@ export const INVITE_AUTH = {
       if (data.ok) {
         // 管理员登录 - 存储管理员 session，同时保存普通 auth 以便刷新时识别
         if (data.is_admin) {
-          const adminToken = await sha256(code.trim().toUpperCase() + '::' + deviceName.trim());
+          // 用服务端下发的滚动管理员令牌（旧实现存的是静态哈希，verifyAdminOnly 已不认）
+          const adminToken = data.admin_token || '';
           localStorage.setItem('leletv_admin_session', JSON.stringify({
             token: adminToken,
             verified_at: Date.now()
@@ -503,6 +567,8 @@ export const INVITE_AUTH = {
             proxy_token_exp: data.proxy_token_exp
           });
           document.dispatchEvent(new CustomEvent('passwordVerified'));
+          // 管理员同样需要心跳：凭滚动管理员令牌续签代理令牌
+          setTimeout(function () { INVITE_AUTH.ensureHeartbeat(); }, 1200);
           return { ok: true, is_admin: true, action: 'admin', message: '管理员验证成功' };
         }
 
@@ -534,15 +600,22 @@ export const INVITE_AUTH = {
   async heartbeat(fingerprint: string): Promise<{ updated: boolean } | null> {
     try {
       const url = INVITE_AUTH._inviteUrl('/invite/heartbeat');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      // 管理员会话不在 devices 表：带上滚动管理员令牌，服务端凭它续签代理令牌
+      if (INVITE_AUTH._isAdminSession()) {
+        const adminToken = INVITE_AUTH._getAdminToken();
+        if (adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
+      }
 
       const response = await INVITE_AUTH._fetchWithTimeout(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ device_fingerprint: fingerprint })
       }, 8000);
       if (!response.ok) return null;
       const data = await response.json().catch((): null => null) as InviteVerifyResponse | null;
       if (!data || data.ok !== true) return null;
+      if (data.admin_token) INVITE_AUTH._applyAdminToken(data.admin_token);
       // 心跳顺带续签代理令牌（设备被删除时服务端不再返回令牌）
       INVITE_AUTH._applyProxyToken(data);
       return { updated: data.updated === true };
@@ -567,9 +640,14 @@ export const INVITE_AUTH = {
 
     INVITE_AUTH._heartbeatTimer = setInterval(async () => {
       const beat = await INVITE_AUTH.heartbeat(fingerprint);
+      if (!beat || beat.updated !== false) return;
+      // 管理员令牌失效：续签失败，清会话并要求重新登录
+      if (INVITE_AUTH._isAdminSession()) {
+        INVITE_AUTH.handleSessionExpired('admin');
+        return;
+      }
       // 使用期间被管理员移除时同样立即踢出，不必等到下次刷新
-      if (!INVITE_AUTH._isAdminSession() && beat && beat.updated === false
-          && await INVITE_AUTH._confirmDeviceRemoved(fingerprint)) {
+      if (await INVITE_AUTH._confirmDeviceRemoved(fingerprint)) {
         INVITE_AUTH.handleDeviceRemoved();
       }
     }, INVITE_AUTH.HEARTBEAT_INTERVAL);
@@ -595,10 +673,16 @@ export const INVITE_AUTH = {
     try {
       // 立即发送一次心跳：既记录本次访问，也顺带确认本机是否仍在册
       const beat = await INVITE_AUTH.heartbeat(auth.device_fingerprint);
-      if (!INVITE_AUTH._isAdminSession() && beat && beat.updated === false
-          && await INVITE_AUTH._confirmDeviceRemoved(auth.device_fingerprint)) {
-        INVITE_AUTH.handleDeviceRemoved();
-        return;
+      if (beat && beat.updated === false) {
+        if (INVITE_AUTH._isAdminSession()) {
+          // 管理员会话续签失败（滚动令牌已过期）：别继续假装在线
+          INVITE_AUTH.handleSessionExpired('admin');
+          return;
+        }
+        if (await INVITE_AUTH._confirmDeviceRemoved(auth.device_fingerprint)) {
+          INVITE_AUTH.handleDeviceRemoved();
+          return;
+        }
       }
 
       // 旧版本遗留的软指纹（不是设备实例 ID）：重新登记为设备 ID，

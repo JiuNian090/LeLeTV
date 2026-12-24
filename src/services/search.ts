@@ -1,4 +1,4 @@
-import { addAuthToProxyUrl } from '../core/http';
+import { addAuthToProxyUrl, checkProxyResponse } from '../core/http';
 import { API_CONFIG, API_SITES, PROXY_URL, AGGREGATED_SEARCH_CONFIG } from '../core/config';
 import { LoadBalancer } from './balancer';
 
@@ -116,10 +116,10 @@ export async function searchByAPIAndKeyWord(apiId: string, query: string): Promi
             proxiedUrl = await proxyAuth.addAuthToProxyUrl(proxiedUrl);
         }
 
-        const response = await fetch(proxiedUrl, {
+        const response = checkProxyResponse(await fetch(proxiedUrl, {
             headers: API_CONFIG.search.headers,
             signal: controller.signal
-        });
+        }));
 
         clearTimeout(timeoutId);
 
@@ -174,10 +174,10 @@ export async function searchByAPIAndKeyWord(apiId: string, query: string): Promi
                             proxiedPageUrl = await pageProxyAuth.addAuthToProxyUrl(proxiedPageUrl);
                         }
 
-                        const pageResponse = await fetch(proxiedPageUrl, {
+                        const pageResponse = checkProxyResponse(await fetch(proxiedPageUrl, {
                             headers: API_CONFIG.search.headers,
                             signal: pageController.signal
-                        });
+                        }));
 
                         clearTimeout(pageTimeoutId);
 
@@ -274,10 +274,10 @@ export async function searchByCategory(apiId: string, className: string, page = 
             proxiedUrl = await proxyAuth.addAuthToProxyUrl(proxiedUrl);
         }
 
-        const response = await fetch(proxiedUrl, {
+        const response = checkProxyResponse(await fetch(proxiedUrl, {
             headers: API_CONFIG.search.headers,
             signal: controller.signal
-        });
+        }));
 
         clearTimeout(timeoutId);
 

@@ -12,10 +12,15 @@ interface AuthRecord {
 }
 
 type ProxyAuthWindow = Window & {
-    INVITE_AUTH?: { ensureHeartbeat?: () => void };
+    INVITE_AUTH?: {
+        ensureHeartbeat?: () => void;
+        isLocalMode?: () => boolean;
+        handleSessionExpired?: (kind?: 'admin' | 'proxy') => void;
+    };
     ProxyAuth?: {
         addAuthToProxyUrl: (url: string) => Promise<string>;
         getProxyTokenSync: () => string | null;
+        checkProxyResponse: (response: Response) => Response;
     };
 };
 
@@ -57,6 +62,13 @@ async function waitForToken(): Promise<string | null> {
         const token = getProxyTokenSync();
         if (token) return token;
     }
+    // 等满 2 秒仍没有可用令牌：本机原本有登录记录（非本地预览）→ 心跳续签也失败了。
+    // 按会话过期处理：清会话并弹登录框，别让后续请求裸奔成 401 后界面还显示“已登录”。
+    try {
+        if (readAuthRecord() && !(window as ProxyAuthWindow).INVITE_AUTH?.isLocalMode?.()) {
+            notifyProxyAuthExpired();
+        }
+    } catch { /* 忽略 */ }
     return null;
 }
 
@@ -91,6 +103,30 @@ export async function addAuthToProxyUrl(url: string): Promise<string> {
     }
 }
 
+let lastAuthExpiredNoticeAt = 0;
+
+/**
+ * 代理鉴权失效（/proxy 返回 401，或令牌过期且心跳续签失败）：
+ * 统一交给 INVITE_AUTH 清会话并弹出登录框，避免「界面还显示已登录、搜索却永远为空」。
+ * 多个并发请求会同时 401，这里 3 秒内只提示一次。
+ */
+export function notifyProxyAuthExpired(): void {
+    const now = Date.now();
+    if (now - lastAuthExpiredNoticeAt < 3000) return;
+    lastAuthExpiredNoticeAt = now;
+    try {
+        (window as ProxyAuthWindow).INVITE_AUTH?.handleSessionExpired?.('proxy');
+    } catch (e) {
+        console.error('处理代理鉴权失效失败:', e);
+    }
+}
+
+/** 代理请求拿到响应后调用：401 → 登录态失效，引导重新登录（响应照常返回给调用方） */
+export function checkProxyResponse(response: Response): Response {
+    if (response.status === 401) notifyProxyAuthExpired();
+    return response;
+}
+
 /**
  * 清除旧的明文口令缓存（历史遗留键，均不再使用）
  */
@@ -108,7 +144,8 @@ function clearAuthCache(): void {
 // 导出函数
 (window as ProxyAuthWindow).ProxyAuth = {
     addAuthToProxyUrl,
-    getProxyTokenSync
+    getProxyTokenSync,
+    checkProxyResponse
 };
 
 // 阶段 5A-3 过渡期兼容桥：core bundle 切 ESM 入口后，
@@ -116,7 +153,8 @@ function clearAuthCache(): void {
 Object.assign(window, {
     addAuthToProxyUrl,
     getProxyTokenSync,
-    clearAuthCache
+    clearAuthCache,
+    checkProxyResponse
 });
 
 // 阶段 5B-3 过渡期类型桥：http.ts 已成为 ESM 模块，尚未改为 import 的调用方

@@ -2,7 +2,7 @@
 
 // 阶段 5B-3：显式 import core 的配置、鉴权与时间常量。
 import { API_SITES, PROXY_URL, API_CONFIG, M3U8_PATTERN } from '../core/config';
-import { addAuthToProxyUrl } from '../core/http';
+import { addAuthToProxyUrl, checkProxyResponse } from '../core/http';
 import { TIMING } from '../core/timing';
 import type { SearchResultItem } from '../core/state';
 
@@ -67,10 +67,10 @@ async function handleApiRequest(url: URL): Promise<string> {
                 // 添加鉴权参数到代理URL
                 const proxiedUrl = await addAuthToProxyUrl(PROXY_URL + encodeURIComponent(apiUrl));
 
-                const response = await fetch(proxiedUrl, {
+                const response = checkProxyResponse(await fetch(proxiedUrl, {
                     headers: API_CONFIG.search.headers,
                     signal: controller.signal
-                });
+                }));
 
                 clearTimeout(timeoutId);
 
@@ -154,10 +154,10 @@ async function handleApiRequest(url: URL): Promise<string> {
                 // 添加鉴权参数到代理URL
                 const proxiedUrl = await addAuthToProxyUrl(PROXY_URL + encodeURIComponent(detailUrl));
 
-                const response = await fetch(proxiedUrl, {
+                const response = checkProxyResponse(await fetch(proxiedUrl, {
                     headers: API_CONFIG.detail.headers,
                     signal: controller.signal
-                });
+                }));
 
                 clearTimeout(timeoutId);
 
@@ -279,12 +279,12 @@ async function handleSpecialDetail通用(id: string, sourceConfig: { detailUrl: 
         const proxiedUrl = await addAuthToProxyUrl(PROXY_URL + encodeURIComponent(detailUrl));
 
         // 获取详情页HTML
-        const response = await fetch(proxiedUrl, {
+        const response = checkProxyResponse(await fetch(proxiedUrl, {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
             },
             signal: controller.signal
-        });
+        }));
 
         clearTimeout(timeoutId);
 
@@ -416,7 +416,7 @@ async function handleAggregatedSearch(searchQuery: string): Promise<string> {
                 headers: API_CONFIG.search.headers
             });
 
-            const response = await Promise.race([fetchPromise, timeoutPromise]);
+            const response = checkProxyResponse(await Promise.race([fetchPromise, timeoutPromise]));
 
             if (!response.ok) {
                 throw new Error(`${source}源请求失败: ${response.status}`);
@@ -530,7 +530,7 @@ async function handleMultipleCustomSearch(searchQuery: string, customApiUrls: st
                 headers: API_CONFIG.search.headers
             });
 
-            const response = await Promise.race([fetchPromise, timeoutPromise]);
+            const response = checkProxyResponse(await Promise.race([fetchPromise, timeoutPromise]));
 
             if (!response.ok) {
                 throw new Error(`自定义API ${index+1} 请求失败: ${response.status}`);
