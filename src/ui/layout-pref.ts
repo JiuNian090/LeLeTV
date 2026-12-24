@@ -85,8 +85,9 @@ function syncControls(prefs: LayoutPrefs): void {
 }
 
 // 简洁首页（关闭聚合动效与内容板块）在竖屏手机上：
-// 把页脚的实际高度写成 CSS 变量，标题区据此扣掉页脚，整页正好落在一屏内，
-// 页脚不需要下滑就能看到。其他页面/布局不受影响。
+// 把页脚的实际高度写成 CSS 变量，并按「视口 − 导航 − 页脚」算出标题区可用的真实像素
+// （--home-fill-h），标题区据此撑满剩余空间，页脚正好贴住屏幕底边且不产生滚动；
+// 各机型的刘海/底部安全区、地址栏收起等导致的视口变化都按实测值走。其他页面/布局不受影响。
 let _compactRaf = 0;
 
 function syncCompactFooter(): void {
@@ -98,12 +99,18 @@ function syncCompactFooter(): void {
     && window.matchMedia('(max-width: 767px) and (orientation: portrait)').matches;
   if (!compact) {
     layout.style.removeProperty('--home-footer-h');
+    layout.style.removeProperty('--home-fill-h');
     return;
   }
   const footer = document.querySelector('.footer');
   if (!footer) return;
   const h = Math.ceil(footer.getBoundingClientRect().height);
   if (h > 0) layout.style.setProperty('--home-footer-h', h + 'px');
+  const nav = document.querySelector('.top-nav-bar.v2-nav');
+  const navH = nav ? nav.getBoundingClientRect().height : 0;
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const fill = Math.floor(vh - navH - h);
+  if (fill > 0) layout.style.setProperty('--home-fill-h', fill + 'px');
 }
 
 function queueCompactFooter(): void {
@@ -150,11 +157,21 @@ export function initLayoutPrefs(): void {
 
   // 简洁首页的首屏高度依赖页脚实际高度：尺寸变化、字体就绪或版本信息更新后重新测量
   window.addEventListener('resize', queueCompactFooter);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', queueCompactFooter);
   window.addEventListener('load', queueCompactFooter);
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(queueCompactFooter).catch(function () { /* 忽略 */ });
   }
   queueCompactFooter();
+  // 导航/页脚自身尺寸变化（安全区变化、字体、版本号文字等）时也重新测量
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(queueCompactFooter);
+    const footer = document.querySelector('.footer');
+    const nav = document.querySelector('.top-nav-bar.v2-nav');
+    // border-box：导航栏高度变大来自 safe-area 的 padding，只盯 content-box 会漏掉
+    if (footer) ro.observe(footer, { box: 'border-box' });
+    if (nav) ro.observe(nav, { box: 'border-box' });
+  }
 }
 
 export const LeLeLayout: LayoutApi = {

@@ -1393,7 +1393,15 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
     html[data-home-hub="off"][data-home-shelves="off"] .v2-hero {
         min-height: calc(100vh - 56px - var(--home-footer-h, 92px) - env(safe-area-inset-top, 0px));
         min-height: calc(100svh - 56px - var(--home-footer-h, 92px) - env(safe-area-inset-top, 0px));
+        /* 实测值优先：视口 − 导航 − 页脚（--home-fill-h 由 layout-pref.ts 动态写入） */
+        min-height: var(--home-fill-h, calc(100svh - 56px - var(--home-footer-h, 92px) - env(safe-area-inset-top, 0px)));
         padding-bottom: max(16px, calc(20vh - var(--home-footer-h, 92px)));
+    }
+
+    /* 简洁首页没有多余内容：页脚直接贴住屏幕底边，不再叠底部安全区留白
+       （v4.4.8 额外加的 env(safe-area-inset-bottom) 让页脚文字离底边太远） */
+    html[data-home-hub="off"][data-home-shelves="off"] .footer.v2-footer {
+        padding-bottom: 10px;
     }
 }
 
@@ -1403,6 +1411,10 @@ html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
 @media (orientation: landscape) and (max-height: 500px) {
     html[data-home-hub="off"][data-home-shelves="off"] .home-layout.v2-home {
         padding-bottom: 12px;
+    }
+
+    html[data-home-hub="off"][data-home-shelves="off"] .footer.v2-footer {
+        padding-bottom: 10px;
     }
 
     html[data-home-hub="off"][data-home-shelves="off"] .v2-hero {
