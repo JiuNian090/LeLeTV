@@ -6,6 +6,11 @@
 :root {
     /* 底色与表面：夜黑 + 三级抬升 */
     --v2-bg: #0A0A0B;
+    /* 顶部导航栏 / 手机状态栏共用的实色。状态栏（theme-color）只能是纯色，
+       导航栏若继续用半透明叠在辉光上会出现色差，因此两边都取这一个值。
+       改这里后：src/ui/nav-scroll.ts 会把新值同步到 <meta name="theme-color">；
+       manifest.json 的 theme_color 也要手动改成同一值（安装后的安卓状态栏读它）。 */
+    --v2-nav-bg: #0D0D0E;
     --v2-bg-raised: #111114;
     --v2-surface: #16161A;
     --v2-surface-2: #1D1D22;

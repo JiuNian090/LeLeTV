@@ -2,8 +2,8 @@
    类名统一 v2- 前缀；需要覆盖旧规则的地方用「旧类名 + v2 类名」提高优先级，不改旧样式文件。 */
 
 /* ============ 导航 ============ */
-/* 平时：半透明深色底，不模糊，图标清晰；
-   滚动后（.scrolled）：才启用 backdrop-filter 模糊，让穿过的内容虚化 */
+/* 实色底（--v2-nav-bg）：手机安装到桌面后，状态栏取的是同一个颜色，
+   半透明叠在辉光上会让状态栏和导航栏出现色差；滚动后也不再叠加毛玻璃。 */
 .top-nav-bar.v2-nav {
     position: sticky;
     top: 0;
@@ -19,13 +19,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: rgba(10, 10, 11, 0.72);
-}
-
-/* 滚动后才启用毛玻璃：内容穿过导航栏时模糊虚化 */
-.top-nav-bar.v2-nav.scrolled::before {
-    -webkit-backdrop-filter: blur(20px) saturate(1.4);
-    backdrop-filter: blur(20px) saturate(1.4);
+    background: var(--v2-nav-bg);
 }
 
 .v2-nav .nav-container {

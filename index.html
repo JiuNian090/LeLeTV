@@ -6,7 +6,9 @@
     <!-- 首帧即黑：必须紧跟 charset，早于一切外部资源与脚本。
          PWA 从桌面/主屏图标冷启动时，浏览器在拉到样式表之前有一个"默认白底"窗口，
          这段内联样式让第一次绘制就是黑底，杜绝白屏闪烁。 -->
-    <meta name="theme-color" content="#0A0A0B">
+    <!-- 状态栏颜色跟随导航栏：与 src/styles/variables.css 的 --v2-nav-bg 保持一致
+         （运行时由 src/ui/nav-scroll.ts 再同步一次；manifest.json 的 theme_color 也须同值）。 -->
+    <meta name="theme-color" content="#0D0D0E">
     <style>
         html, body { background: #0A0A0B !important; margin: 0; padding: 0; }
     </style>
@@ -63,7 +65,7 @@
     <link rel="modulepreload" href="dist/chunks/chunk-RLQJMHDW.js">
     <link rel="modulepreload" href="dist/chunks/chunk-JFD2EOKP.js">
     <link rel="modulepreload" href="dist/chunks/chunk-DWOYCZYJ.js">
-    <link rel="modulepreload" href="dist/leletv-app.LL4MSET2.js">
+    <link rel="modulepreload" href="dist/leletv-app.623H32Z3.js">
     <link rel="modulepreload" href="dist/chunks/chunk-UJ5TYVOZ.js">
     <link rel="modulepreload" href="dist/chunks/chunk-4V4RDCD5.js">
     <link rel="modulepreload" href="dist/chunks/chunk-U3R3YBJE.js">
@@ -1419,7 +1421,7 @@
     <!-- 入口 bundle 由 scripts/build-bundles.mjs 按实际产物注入（不手写 dist 地址，避免哈希过期 404）：
          注入位置在「环境变量注入脚本」之前 -->
     <script type="module" src="dist/leletv-core.XKDXV3LW.js?v=v4.4.2"></script>
-    <script type="module" src="dist/leletv-app.LL4MSET2.js?v=v4.4.2"></script>
+    <script type="module" src="dist/leletv-app.623H32Z3.js?v=v4.4.2"></script>
 
     <!-- 环境变量注入脚本 -->
     <script>

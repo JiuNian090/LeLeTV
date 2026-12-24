@@ -467,7 +467,7 @@
 | 365 | `src/router/prefetch.ts` | 导航预取页面片段与按需 bundle（阶段 3 新增） | keep | — | — | — | done | 阶段 2 / 3 新增源码，按 01 / 02 规则维护 |
 | 366 | `src/ui/invite-login.ts` | 邀请码登录弹窗逻辑（阶段 2 新增） | keep | — | — | — | done | 阶段 2 / 3 新增源码，按 01 / 02 规则维护 |
 | 367 | `src/ui/modals.ts` | 全局模态框 / Toast 运行时注入（阶段 2 新增） | keep | — | — | — | done | 阶段 2 / 3 新增源码，按 01 / 02 规则维护 |
-| 368 | `src/ui/nav-scroll.ts` | 导航栏滚动毛玻璃（阶段 2 新增） | keep | — | — | — | done | 阶段 2 / 3 新增源码，按 01 / 02 规则维护 |
+| 368 | `src/ui/nav-scroll.ts` | 导航栏配色同步：状态栏 theme-color 跟随 `--v2-nav-bg`（阶段 2 新增，原滚动毛玻璃已并入实色导航） | keep | — | — | — | done | 阶段 2 / 3 新增源码，按 01 / 02 规则维护 |
 | 370 | `src/core/cache.ts` | 缓存管理与 24h 清理（迁移自 `js/core/cache-manager.js`） | keep | — | — | — | done | 阶段 4 第 1 条迁移目标 |
 | 371 | `src/core/config.ts` | 全局常量与 API_SITES 配置（迁移自 `js/core/config.js`） | keep | — | — | — | done | 阶段 4 第 2 条迁移目标 |
 | 372 | `src/core/crypto.ts` | SHA-256 哈希（迁移自 `js/auth/password.js`） | keep | — | — | — | done | 阶段 4 第 3 条迁移目标 |

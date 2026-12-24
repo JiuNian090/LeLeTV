@@ -6,7 +6,9 @@
     <!-- 首帧即黑：必须紧跟 charset，早于一切外部资源与脚本。
          PWA 从桌面/主屏图标冷启动时，浏览器在拉到样式表之前有一个"默认白底"窗口，
          这段内联样式让第一次绘制就是黑底，杜绝白屏闪烁。 -->
-    <meta name="theme-color" content="#0A0A0B">
+    <!-- 状态栏颜色跟随导航栏：与 src/styles/variables.css 的 --v2-nav-bg 保持一致
+         （运行时由 src/ui/nav-scroll.ts 再同步一次；manifest.json 的 theme_color 也须同值）。 -->
+    <meta name="theme-color" content="#0D0D0E">
     <style>
         html, body { background: #0A0A0B !important; margin: 0; padding: 0; }
     </style>
